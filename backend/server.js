@@ -428,10 +428,10 @@ const rupiah = (n) => "Rp" + Number(n || 0).toLocaleString("id-ID");
 const toInt = (v, fallback = 0) => (v === undefined || v === null || v === "" ? fallback : Number(v));
 
 /** "#LB-2611-007": nomor urut per bulan, dibuat backend supaya tidak bentrok antar-browser. */
-async function nextMonthlyId(model, prefix) {
+async function nextMonthlyId(model, prefix, client = prisma) {
     const p = localParts();
     const head = `#${prefix}-${p.y.slice(2)}${p.m}-`;
-    const rows = await prisma[model].findMany({ where: { id: { startsWith: head } }, select: { id: true } });
+    const rows = await client[model].findMany({ where: { id: { startsWith: head } }, select: { id: true } });
     const max = rows.reduce((n, r) => Math.max(n, Number(r.id.slice(head.length)) || 0), 0);
     return head + String(max + 1).padStart(3, "0");
 }
@@ -520,7 +520,7 @@ app.post("/api/orders", async (req, res) => {
         if (!m.available) throw bad(`${m.name} sedang tidak tersedia`);
         if (qty > MAX_ORDER_QTY) throw bad(`Maksimal ${MAX_ORDER_QTY} porsi per menu`);
         if (qty > m.stock) throw bad(`Stok ${m.name} tinggal ${m.stock}`);
-        items.push([m.name, qty, rupiah(m.price)]);
+        items.push([m.name, qty, rupiah(m.price), m.id]);
         subtotal += m.price * qty;
     }
 
@@ -535,7 +535,7 @@ app.post("/api/orders", async (req, res) => {
     const note = [limit(text(b.note), 500, "Catatan"), promo ? `Promo: ${promo.name}` : ""].filter(Boolean).join(" · ");
     const now = new Date();
 
-    const created = await createWithMonthlyId("order", "LB", {
+    const orderData = {
         customer, phone, channel,
         channelInfo: limit(text(b.channelInfo), 160, "Info kanal") || "-",
         items,
@@ -547,7 +547,29 @@ app.post("/api/orders", async (req, res) => {
         note: note || "Tidak ada catatan.",
         timeline: [[jamMenit(now), "Pesanan diterima"]],
         createdAt: now
-    });
+    };
+
+    // stok dikurangin dan pesanan dibuat dalam 1 transaksi
+    let created;
+    for (let attempt = 1; ; attempt++) {
+        try {
+            created = await prisma.$transaction(async (tx) => {
+                for (const [name, qty, , menuId] of items) {
+                    const { count } = await tx.menuItem.updateMany({
+                        where: { id: menuId, stock: { gte: qty } },
+                        data: { stock: { decrement: qty } }
+                    });
+                    if (count === 0) throw bad(`Stok ${name} tidak cukup. Muat ulang halaman.`);
+                }
+                const id = await nextMonthlyId("order", "LB", tx);
+                return tx.order.create({ data: { ...orderData, id } });
+            });
+            break;
+        } catch (err) {
+            if (isUniqueError(err) && attempt < 5) continue; // ID bentrok dengan pesanan lain, coba lagi
+            throw err;
+        }
+    }
     res.status(201).json(orderOut(created));
 });
 
@@ -563,13 +585,34 @@ async function updateOrder(req, res) {
     const data = {};
     if (b.status !== undefined) {
         if (!ORDER_STATUSES.includes(b.status)) throw bad("Status pesanan tidak valid");
+        if (current.status === "Dibatalkan") throw bad("Pesanan yang sudah dibatalkan tidak bisa dibuka lagi");
         data.status = b.status;
     }
     if (b.paymentStatus !== undefined) data.paymentStatus = limit(text(b.paymentStatus), 30, "Status bayar");
     const label = limit(text(b.timeline), 80, "Keterangan");
     if (label) data.timeline = [...(Array.isArray(current.timeline) ? current.timeline : []), [jamMenit(new Date()), label]];
-    const updated = await prisma.order.update({ where: { id: current.id }, data });
-    res.json(orderOut(updated));
+
+    if (data.status !== "Dibatalkan") {
+        const updated = await prisma.order.update({ where: { id: current.id }, data });
+        return res.json(orderOut(updated));
+    }
+
+    // stok balik dalam transaksi yang sama kalo dibatalin
+    const updated = await prisma.$transaction(async (tx) => {
+        const claim = await tx.order.updateMany({
+            where: { id: current.id, status: { not: "Dibatalkan" } },
+            data
+        });
+        if (claim.count === 0) return null;
+        for (const item of Array.isArray(current.items) ? current.items : []) {
+            const [, qty, , menuId] = item;
+            if (menuId && Number.isInteger(qty) && qty > 0) {
+                await tx.menuItem.updateMany({ where: { id: menuId }, data: { stock: { increment: qty } } });
+            }
+        }
+        return tx.order.findUnique({ where: { id: current.id } });
+    });
+    res.json(orderOut(updated || await prisma.order.findUnique({ where: { id: current.id } })));
 }
 app.patch("/api/orders/:id", updateOrder);
 // Rute lama, tetap ada supaya tidak memutus kode lain.

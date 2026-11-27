@@ -7,8 +7,8 @@
 /* ---------- Pesanan ---------- */
 export type OrderStatus = "Baru" | "Diproses" | "Siap" | "Selesai" | "Dibatalkan";
 
-/** [nama menu, jumlah, harga satuan dalam teks "Rp28.000"] */
-export type OrderItem = [name: string, qty: number, price: string];
+/** [nama menu, jumlah, harga satuan dalam teks "Rp28.000", id menu (diisi backend)*/
+export type OrderItem = [name: string, qty: number, price: string, menuId?: string];
 
 /** [jam "12:48", keterangan] */
 export type OrderTimelineEntry = [time: string, label: string];

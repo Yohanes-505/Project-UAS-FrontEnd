@@ -80,6 +80,7 @@ function PesananContent() {
         items: p.lines,
       });
       notifyApiChange(ORDERS_PATH);
+      notifyApiChange("/api/menu");
       showToast(`${saved.id} berhasil dibuat.`);
       setCreating(false);
       setFilters((f) => ({ ...f, status: "Semua", date: "Semua Tanggal", search: "" }));
@@ -101,6 +102,7 @@ function PesananContent() {
     try {
       await apiSend<Order>("PATCH", `${ORDERS_PATH}/${encodeURIComponent(o.id)}`, { ...patch, timeline: label });
       notifyApiChange(ORDERS_PATH);
+      notifyApiChange("/api/menu"); 
       await reload();
       showToast(message);
     } catch (err) {
