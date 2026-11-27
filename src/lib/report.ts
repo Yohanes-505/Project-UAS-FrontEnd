@@ -100,19 +100,21 @@ export function reportOrders(orders: Order[], from: Date, to: Date, channel: str
   });
 }
 
-export interface ReportSum { orders: number; paid: number; revenue: number; aov: number; completed: number; completion: number }
+export interface ReportSum { orders: number; cancelled: number; paid: number; revenue: number; aov: number; completed: number; completion: number }
 
 export function reportSum(list: Order[]): ReportSum {
+  // pesanan dibatalkan tidak dihitung ke total pesanan
   const paid = list.filter((o) => o.status !== "Dibatalkan");
   const revenue = paid.reduce((s, o) => s + rupiahNumber(o.total), 0);
-  const completed = list.filter((o) => o.status === "Selesai").length;
+  const completed = paid.filter((o) => o.status === "Selesai").length;
   return {
-    orders: list.length,
+    orders: paid.length,
+    cancelled: list.length - paid.length,
     paid: paid.length,
     revenue,
     aov: paid.length ? Math.round(revenue / paid.length) : 0,
     completed,
-    completion: list.length ? completed / list.length : 0,
+    completion: paid.length ? completed / paid.length : 0,
   };
 }
 

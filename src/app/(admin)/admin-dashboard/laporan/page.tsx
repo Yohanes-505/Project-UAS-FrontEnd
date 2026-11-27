@@ -205,7 +205,7 @@ export default function LaporanPage() {
         <ReportChannelPanel rows={report.channels} activeChannel={f.channel} period={f.period} />
         <ReportStatusPanel
           counts={report.statusCounts}
-          total={report.sum.orders}
+          total={report.sum.orders + report.sum.cancelled}
           channel={f.channel}
           period={f.period}
         />
