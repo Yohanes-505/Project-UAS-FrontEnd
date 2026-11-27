@@ -559,6 +559,7 @@ async function updateOrder(req, res) {
     const current = await prisma.order.findUnique({ where: { id: req.params.id } });
     if (!current) throw notFound("Pesanan tidak ditemukan");
     const b = req.body || {};
+    if (b.status !== undefined && b.status === current.status) return res.json(orderOut(current));
     const data = {};
     if (b.status !== undefined) {
         if (!ORDER_STATUSES.includes(b.status)) throw bad("Status pesanan tidak valid");

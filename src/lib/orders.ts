@@ -71,7 +71,7 @@ export interface OrderFilters {
   channel: string;
   date: string;
 }
-export const ORDER_FILTERS_DEFAULT: OrderFilters = { search: "", status: "Semua", channel: "Semua", date: "Hari ini" };
+export const ORDER_FILTERS_DEFAULT: OrderFilters = { search: "", status: "Semua", channel: "Semua", date: "Semua Tanggal" };
 
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 export function latestOrderDate(orders: Order[]): Date | null {

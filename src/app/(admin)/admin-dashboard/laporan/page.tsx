@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AdminPage, PageHeading } from "@/components/admin/AdminPage";
+import { AdminPage } from "@/components/admin/AdminPage";
 import {
   ReportChannelPanel,
   ReportDailyPanel,
@@ -12,8 +12,8 @@ import {
 } from "@/components/admin/report";
 import { FilterDropdown } from "@/components/ui/FilterDropdown";
 import { useToast } from "@/components/ui/Toast";
-import { DROPDOWN_OPTIONS, dropdownLabel, ORDER_DATA_DEFAULT } from "@/data";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { DROPDOWN_OPTIONS, dropdownLabel } from "@/data";
+import { useApiList } from "@/hooks/useApiList";
 import {
   buildReportExcel,
   downloadReportExcel,
@@ -32,20 +32,16 @@ import {
   reportTrend,
   type ReportFilters,
 } from "@/lib/report";
-import { seedStorage, STORAGE_KEYS } from "@/lib/storage";
 import { Icon } from "@/components/ui/Icon";
 import type { Order } from "@/types";
 
 export default function LaporanPage() {
   const showToast = useToast();
-  const [stored, , ready] = useLocalStorage<Order[]>(
-    STORAGE_KEYS.orders,
-    ORDER_DATA_DEFAULT,
-  );
-  const orders = Array.isArray(stored) ? stored : ORDER_DATA_DEFAULT;
+  const { items: orders, error: loadError, reload } = useApiList<Order>("/api/orders");
   useEffect(() => {
-    if (ready) seedStorage(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT);
-  }, [ready]);
+    const timer = window.setInterval(reload, 20000);
+    return () => window.clearInterval(timer);
+  }, [reload]);
 
   const today = useMemo(() => reportToday(orders), [orders]);
   const [filters, setFilters] = useState<ReportFilters | null>(null);
@@ -186,6 +182,12 @@ export default function LaporanPage() {
             />
           </div>
         </div>
+      )}
+
+      {loadError && (
+        <p className="u-text-sm" role="alert" style={{ color: "#b42318" }}>
+          {loadError}
+        </p>
       )}
 
       <ReportKpis
