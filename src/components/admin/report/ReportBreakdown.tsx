@@ -1,8 +1,25 @@
+import Link from "next/link";
+import { ordersHref } from "@/lib/orders";
 import { REPORT_STATUS_ORDER, reportRupiah } from "@/lib/report";
 
 interface ChannelRow { name: string; color: string; revenue: number }
 
-export function ReportChannelPanel({ rows, activeChannel }: { rows: ChannelRow[]; activeChannel: string }) {
+const PERIOD_TO_ORDER_DATE: Record<string, string> = {
+  "Hari ini": "Hari ini",
+  "7 hari terakhir": "7 hari",
+  "Bulan ini": "Bulan ini",
+};
+const orderDate = (period?: string) => PERIOD_TO_ORDER_DATE[period ?? ""] ?? "Semua Tanggal";
+
+export function ReportChannelPanel({
+  rows,
+  activeChannel,
+  period,
+}: {
+  rows: ChannelRow[];
+  activeChannel: string;
+  period?: string;
+}) {
   const total = rows.reduce((s, c) => s + c.revenue, 0);
   return (
     <section className="reveal report-panel" style={{ animationDelay: "230ms" }}>
@@ -19,7 +36,14 @@ export function ReportChannelPanel({ rows, activeChannel }: { rows: ChannelRow[]
           const dim = activeChannel !== "Semua" && activeChannel !== c.name;
           return (
             <div key={c.name} className="report-channel-row" style={{ opacity: dim ? 0.42 : 1 }}>
-              <div className="report-channel-name"><span className="report-channel-dot" style={{ background: c.color }} /><span>{c.name}</span></div>
+              <Link
+                href={ordersHref(undefined, { channel: c.name, date: orderDate(period) })}
+                aria-label={`Lihat pesanan kanal ${c.name}`}
+                className="report-channel-name report-row-link"
+              >
+                <span className="report-channel-dot" style={{ background: c.color }} />
+                <span>{c.name}</span>
+              </Link>
               <div className="report-channel-bar"><i style={{ width: `${pct}%`, background: c.color }} /></div>
               <div className="report-channel-value"><strong>{reportRupiah(c.revenue, true)}</strong><small>{pct}%</small></div>
             </div>
@@ -30,7 +54,17 @@ export function ReportChannelPanel({ rows, activeChannel }: { rows: ChannelRow[]
   );
 }
 
-export function ReportStatusPanel({ counts, total }: { counts: Record<string, number>; total: number }) {
+export function ReportStatusPanel({
+  counts,
+  total,
+  channel,
+  period,
+}: {
+  counts: Record<string, number>;
+  total: number;
+  channel?: string;
+  period?: string;
+}) {
   return (
     <section className="reveal report-panel" style={{ animationDelay: "260ms" }}>
       <div className="report-card-head">
@@ -46,7 +80,14 @@ export function ReportStatusPanel({ counts, total }: { counts: Record<string, nu
           const pct = total ? Math.round((count / total) * 100) : 0;
           return (
             <div key={st.name} className="report-status-row">
-              <div className="report-status-label"><span className="report-status-badge-dot" style={{ background: st.color }} />{st.name}</div>
+              <Link
+                href={ordersHref(st.name, { channel, date: orderDate(period) })}
+                aria-label={`Lihat pesanan berstatus ${st.name}`}
+                className="report-status-label report-row-link"
+              >
+                <span className="report-status-badge-dot" style={{ background: st.color }} />
+                {st.name}
+              </Link>
               <div className="report-status-bar"><i style={{ width: `${pct}%`, background: st.color }} /></div>
               <div className="report-status-count">{count.toLocaleString("id-ID")} · {pct}%</div>
             </div>

@@ -4,7 +4,7 @@ export const DROPDOWN_OPTIONS: Record<string, string[]> = {
   waktu:  ['Hari ini','7 hari terakhir','Bulan ini','Tahun ini'],
   tahun:  ['2026','2025','2024','2023'],
   'order-channel': ['Semua','Makan di Tempat','Ambil Sendiri','Ojek Online','Katering'],
-  'order-date': ['Hari ini','7 hari','Bulan ini'],
+  'order-date': ['Hari ini','7 hari','Bulan ini','Semua Tanggal'],
   'menu-category': ['Semua','Daging','Ayam','Gulai','Telur','Pendamping'],
   'reservation-source': ['Semua','Website','WhatsApp','Telepon','Admin'],
   'reservation-date': ['Hari ini','Besok','7 hari','Semua Tanggal'],

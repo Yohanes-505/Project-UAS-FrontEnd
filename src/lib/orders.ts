@@ -3,11 +3,21 @@ import { textMatches } from "@/lib/booking";
 import type { Order, OrderStatus } from "@/types";
 
 export const ORDER_STATUS_PARAM = "status";
+export const ORDER_CHANNEL_PARAM = "kanal";
+export const ORDER_DATE_PARAM = "tanggal";
 export const ORDER_LATE_MINUTES = 30;
 
-export function ordersHref(status?: OrderStatus | string): string {
+export function ordersHref(
+  status?: OrderStatus | string,
+  opts: { channel?: string; date?: string } = {},
+): string {
   const base = "/admin-dashboard/pesanan";
-  return status ? `${base}?${ORDER_STATUS_PARAM}=${encodeURIComponent(status)}` : base;
+  const q = new URLSearchParams();
+  if (status && status !== "Semua") q.set(ORDER_STATUS_PARAM, status);
+  if (opts.channel && opts.channel !== "Semua") q.set(ORDER_CHANNEL_PARAM, opts.channel);
+  if (opts.date) q.set(ORDER_DATE_PARAM, opts.date);
+  const s = q.toString();
+  return s ? `${base}?${s}` : base;
 }
 
 const MONTHS: Record<string, number> = {

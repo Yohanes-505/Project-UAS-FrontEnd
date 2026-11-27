@@ -7060,6 +7060,23 @@ body.app-body {
   font-size: 0.72rem;
   color: rgba(59, 31, 20, 0.6);
 }
+/* Link pada nama kanal / nama status di panel laporan (menuju halaman Pesanan terfilter) */
+:where(body.app-body) .report-row-link {
+  text-decoration: none;
+  cursor: pointer;
+  width: fit-content;
+}
+:where(body.app-body) .report-row-link:hover,
+:where(body.app-body) .report-row-link:focus-visible {
+  color: var(--maroon);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:where(body.app-body) .report-row-link:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
 :where(body.app-body) .report-menu-item {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;

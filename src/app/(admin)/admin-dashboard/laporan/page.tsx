@@ -200,10 +200,12 @@ export default function LaporanPage() {
       />
 
       <div className="report-two-col">
-        <ReportChannelPanel rows={report.channels} activeChannel={f.channel} />
+        <ReportChannelPanel rows={report.channels} activeChannel={f.channel} period={f.period} />
         <ReportStatusPanel
           counts={report.statusCounts}
           total={report.sum.orders}
+          channel={f.channel}
+          period={f.period}
         />
       </div>
 

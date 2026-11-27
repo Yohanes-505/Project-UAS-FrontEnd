@@ -19,9 +19,9 @@ export const SOCIALS = [
 ] as const;
 
 export const NAV_LINKS = [
-  { id: "beranda", label: "Beranda" },
-  { id: "menu", label: "Menu" },
+  { id: "beranda", label: " Beranda" },
   { id: "promo", label: "Promo" },
+  { id: "menu", label: "Menu" },
   { id: "tentang", label: "Tentang" },
   { id: "katering", label: "Katering" },
   { id: "reservasi", label: "Reservasi" },
