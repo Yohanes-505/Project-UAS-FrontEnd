@@ -4546,7 +4546,7 @@ body.app-body {
   display: grid;
   grid-template-columns:
     120px 160px minmax(220px, 1fr)
-    130px 70px 115px 110px 70px;
+    130px 130px 115px 110px 70px;
   gap: 1rem;
   align-items: center;
 }

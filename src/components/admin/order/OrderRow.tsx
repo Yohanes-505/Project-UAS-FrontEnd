@@ -20,7 +20,10 @@ export function OrderRow({ order: o, onOpen }: { order: Order; onOpen: () => voi
       </div>
       <p className="u-text-sm u-text-ink text-truncate">{o.summary}</p>
       <p className="u-text-sm ink60">{o.channel}</p>
-      <p className="u-text-sm ink60">{o.time}</p>
+      <div>
+        <p className="u-text-sm ink60">{o.date} </p>
+        <p className="u-text-sm ink60">{o.time}</p>
+      </div>
       <p className="u-text-sm fw-medium u-text-ink text-end">{o.total}</p>
       <div><StatusPill status={o.status} styles={STATUS_STYLE} /></div>
       <button type="button" className="order-row-menu" aria-label={`Buka detail ${o.id}`}>

@@ -140,7 +140,7 @@ function PesananContent() {
         <div className="w-100 overflow-x-auto">
           <div className="order-table-full">
             <div className="order-table-head">
-              <p>ID PESANAN</p><p>PELANGGAN</p><p>PESANAN</p><p>KANAL</p><p>WAKTU</p>
+              <p>ID PESANAN</p><p>PELANGGAN</p><p>PESANAN</p><p>KANAL</p><p>TANGGAL & WAKTU</p>
               <p className="text-end">TOTAL</p><p>STATUS</p><p className="text-end">AKSI</p>
             </div>
             <div id="orders-full">
