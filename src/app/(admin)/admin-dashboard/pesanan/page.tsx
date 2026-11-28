@@ -5,16 +5,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AdminPage, PageHeading } from "@/components/admin/AdminPage";
 import { BookingTabs, BookingToolbar } from "@/components/admin/booking";
 import { OrderDetail, OrderEditor, OrderRow, OrderStats, type OrderPayload } from "@/components/admin/order";
-import { jamMenit, nextId, tanggalPendek } from "@/components/landing/lib";
 import { Button } from "@/components/ui/Button";
 import { FilterDropdown } from "@/components/ui/FilterDropdown";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
-import { DROPDOWN_OPTIONS, MENU_DATA_DEFAULT, ORDER_DATA_DEFAULT } from "@/data";
+import { DROPDOWN_OPTIONS, MENU_DATA_DEFAULT } from "@/data";
 import { useApiList } from "@/hooks/useApiList";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { apiSend, errorMessage, notifyApiChange } from "@/lib/api";
 import { QUICK_ACTION_NEW, QUICK_ACTION_PARAM } from "@/lib/admin-nav";
-import { rupiah, rupiahNumber } from "@/lib/format";
 import {
   filterOrders,
   ORDER_FILTERS_DEFAULT,
@@ -24,7 +22,6 @@ import {
   ordersBase,
   type OrderFilters,
 } from "@/lib/orders";
-import { seedStorage, STORAGE_KEYS, writeStorage } from "@/lib/storage";
 import type { MenuItem, Order, OrderStatus } from "@/types";
 
 function PesananContent() {
@@ -33,8 +30,7 @@ function PesananContent() {
   const pathname = usePathname();
   const params = useSearchParams();
 
-  const [stored, , ready] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT);
-  const orders = Array.isArray(stored) ? stored : ORDER_DATA_DEFAULT;
+  const { items: orders, error } = useApiList<Order>("/api/orders");
   const { items: menu } = useApiList<MenuItem>("/api/menu", MENU_DATA_DEFAULT);
   const initialStatus = params.get(ORDER_STATUS_PARAM);
   const [filters, setFilters] = useState<OrderFilters>(() => ({
@@ -44,7 +40,7 @@ function PesananContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => { if (ready) seedStorage(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT); }, [ready]);
+  useEffect(() => { if (error) showToast(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handledQuick = useRef(false);
   useEffect(() => {
@@ -56,44 +52,37 @@ function PesananContent() {
 
   const patchFilters = (patch: Partial<OrderFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
-  const persist = (next: Order[]): boolean => {
-    if (writeStorage(STORAGE_KEYS.orders, next)) return true;
-    showToast("Gagal menyimpan: penyimpanan browser penuh.");
-    return false;
-  };
-
   const selected = orders.find((o) => o.id === selectedId) ?? null;
 
-  const handleCreate = (p: OrderPayload) => {
-    const now = new Date();
-    const id = nextId(orders.map((o) => o.id), "LB", now);
-    const subtotal = p.items.reduce((sum, it) => sum + it[1] * rupiahNumber(it[2]), 0);
-    const time = jamMenit(now);
-    const order: Order = {
-      ...p,
-      id,
-      summary: p.items.map(([n, q]) => `${n} ×${q}`).join(", "),
-      time,
-      date: tanggalPendek(now),
-      subtotal: rupiah(subtotal),
-      discount: "Rp0",
-      total: rupiah(subtotal),
-      status: "Baru",
-      paymentStatus: "BELUM DIBAYAR",
-      timeline: [[time, "Pesanan diterima"]],
-    };
-    if (!persist([order, ...orders])) return;
-    showToast(`${id} berhasil dibuat.`);
-    setCreating(false);
-    setFilters((f) => ({ ...f, status: "Semua", date: "Hari ini", search: "" }));
+  const handleCreate = async (p: OrderPayload) => {
+    try {
+      const created = await apiSend<Order>("POST", "/api/orders", {
+        customer: p.customer,
+        phone: p.phone,
+        channel: p.channel,
+        channelInfo: p.channelInfo,
+        payment: p.payment,
+        paymentStatus: "BELUM DIBAYAR",
+        note: p.note,
+        items: p.lines,
+      });
+      notifyApiChange("/api/orders");
+      showToast(`${created.id} berhasil dibuat.`);
+      setCreating(false);
+      setFilters((f) => ({ ...f, status: "Semua", date: "Hari ini", search: "" }));
+    } catch (err) {
+      showToast(errorMessage(err, "Pesanan gagal disimpan."));
+    }
   };
 
-  const update = (o: Order, patch: Partial<Order>, label: string, message: string) => {
-    const time = jamMenit(new Date());
-    const next = orders.map((item) =>
-      item.id === o.id ? { ...item, ...patch, timeline: [...item.timeline, [time, label] as [string, string]] } : item,
-    );
-    if (persist(next)) showToast(message);
+  const update = async (o: Order, changes: Pick<Order, "status"> & Partial<Pick<Order, "paymentStatus">>, label: string, message: string) => {
+    try {
+      await apiSend("PATCH", `/api/orders/${encodeURIComponent(o.id)}`, { ...changes, timeline: label });
+      notifyApiChange("/api/orders");
+      showToast(message);
+    } catch (err) {
+      showToast(errorMessage(err, "Perubahan gagal disimpan."));
+    }
   };
 
   const advance = (o: Order) => {

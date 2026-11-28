@@ -375,10 +375,8 @@ app.post("/api/help", (req, res) => {
     res.status(201).json({ message: "Pertanyaan berhasil dicatat", id: Number(result.lastInsertRowid) });
 });
 
-/* ============================================================================
- * Pesanan & laporan: bagian anggota lain. Dipindah dari MySQL ke SQLite apa adanya
- * (belum dipakai frontend, frontend masih membaca pesanan dari localStorage).
- * ========================================================================== */
+/* Pesanan & laporan. dipakai form "Pesan Sekarang" di landing, serta halaman
+ * Pesanan, Laporan, dan Dashboard admin*/
 
 function toDateString(date) {
     const y = date.getFullYear();
@@ -410,17 +408,144 @@ function resolveRange(query) {
     return { period, from: toDateString(from), to: toDateString(to) };
 }
 
+const ORDER_CHANNELS = ["Makan di Tempat", "Ambil Sendiri", "Ojek Online", "Katering"];
+const MAX_ORDER_QTY = 20;
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const pad2 = (n) => String(n).padStart(2, "0");
+const rupiah = (n) => "Rp" + Number(n || 0).toLocaleString("id-ID");
+const jamMenit = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const toDateTime = (d) => `${toDateString(d)} ${jamMenit(d)}:${pad2(d.getSeconds())}`;
+const parseJson = (v) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } };
+const limitText = (v, max, label) => {
+    const t = text(v);
+    if (t.length > max) throw bad(`${label} maksimal ${max} karakter`);
+    return t;
+};
+
+function orderOut(r) {
+    const [ymd = "", hms = ""] = String(r.created_at).split(" ");
+    const [y, m, d] = ymd.split("-");
+    return {
+        id: r.id, customer: r.customer, phone: r.phone,
+        items: parseJson(r.items), summary: r.summary,
+        channel: r.channel, channelInfo: r.channel_info,
+        time: hms.slice(0, 5), date: `${d} ${BULAN[Number(m) - 1]} ${y}`,
+        total: rupiah(r.total), subtotal: rupiah(r.subtotal), discount: rupiah(r.discount),
+        status: r.status, payment: r.payment, paymentStatus: r.payment_status, note: r.note,
+        timeline: parseJson(r.timeline)
+    };
+}
+
+function nextOrderId(now) {
+    const head = `#LB-${String(now.getFullYear()).slice(2)}${pad2(now.getMonth() + 1)}-`;
+    const rows = db.prepare("SELECT id FROM orders WHERE id LIKE ?").all(`${head}%`);
+    const max = rows.reduce((n, r) => Math.max(n, Number(r.id.slice(head.length)) || 0), 0);
+    return head + String(max + 1).padStart(3, "0");
+}
+
+function promoPercent(type, value) {
+    if (type !== "Diskon Persen") return 0;
+    const m = /(\d+(?:[.,]\d+)?)\s*%/.exec(value || "");
+    return m ? Math.min(100, Number(m[1].replace(",", "."))) : 0;
+}
+
 app.get("/api/orders", (req, res) => {
-    res.json(db.prepare("SELECT * FROM orders ORDER BY id DESC").all());
+    const rows = db.prepare("SELECT * FROM orders ORDER BY created_at DESC, id DESC").all();
+    res.json(rows.map(orderOut));
 });
 
-app.patch("/api/orders/:id/status", (req, res) => {
-    const status = req.body && req.body.status;
-    if (!ORDER_STATUSES.includes(status)) throw bad("Status pesanan tidak valid");
-    const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, req.params.id);
-    if (!result.changes) throw notFound("Pesanan tidak ditemukan");
-    res.json({ message: "Status pesanan diperbarui" });
+// harga dan diskon dihitung ulang dari tabel menu & promo
+app.post("/api/orders", (req, res) => {
+    const b = req.body || {};
+    const customer = limitText(b.customer, 120, "Nama pelanggan");
+    if (customer.length < 2) throw bad("Nama pelanggan wajib diisi");
+    const channel = text(b.channel) || "Makan di Tempat";
+    if (!ORDER_CHANNELS.includes(channel)) throw bad("Kanal pesanan tidak valid");
+
+    const merged = new Map();
+    for (const it of Array.isArray(b.items) ? b.items : []) {
+        const menuId = text(it && it.menuId);
+        const qty = Number(it && it.qty);
+        if (!menuId) continue;
+        if (!Number.isInteger(qty) || qty < 1) throw bad("Jumlah menu harus bilangan bulat minimal 1");
+        merged.set(menuId, (merged.get(menuId) || 0) + qty);
+    }
+    if (merged.size === 0) throw bad("Pilih minimal satu menu");
+
+    const items = [];
+    let subtotal = 0;
+    for (const [menuId, qty] of merged) {
+        const m = db.prepare("SELECT id, name, price, stock, available FROM menu_items WHERE id = ?").get(menuId);
+        if (!m) throw bad("Ada menu yang sudah tidak tersedia. Muat ulang halaman.");
+        if (!m.available) throw bad(`${m.name} sedang tidak tersedia`);
+        if (qty > MAX_ORDER_QTY) throw bad(`Maksimal ${MAX_ORDER_QTY} porsi per menu`);
+        if (qty > m.stock) throw bad(`Stok ${m.name} tinggal ${m.stock}`);
+        items.push([m.name, qty, rupiah(m.price)]);
+        subtotal += m.price * qty;
+    }
+
+    let promo = null;
+    const promoId = text(b.promoId);
+    if (promoId) {
+        const today = toDateString(new Date());
+        promo = db.prepare(
+            `SELECT name, type, value FROM promos
+             WHERE id = ? AND active = 1 AND website = 1 AND start_date <= ? AND end_date >= ?`
+        ).get(promoId, today, today) || null;
+    }
+    const discount = promo ? Math.floor((subtotal * promoPercent(promo.type, promo.value)) / 100) : 0;
+    const note = [limitText(b.note, 500, "Catatan"), promo ? `Promo: ${promo.name}` : ""].filter(Boolean).join(" · ");
+    const now = new Date();
+
+    const created = db.transaction(() => {
+        const id = nextOrderId(now);
+        db.prepare(
+            `INSERT INTO orders
+             (id, customer, phone, items, summary, channel, channel_info, subtotal, discount, total,
+              status, payment, payment_status, note, timeline, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Baru', ?, ?, ?, ?, ?)`
+        ).run(
+            id, customer, limitText(b.phone, 30, "Nomor telepon") || "-",
+            JSON.stringify(items), items.map(([n, q]) => `${n} ×${q}`).join(", "),
+            channel, limitText(b.channelInfo, 160, "Info kanal") || "-",
+            subtotal, discount, subtotal - discount,
+            limitText(b.payment, 40, "Metode bayar") || "Bayar di kasir",
+            limitText(b.paymentStatus, 30, "Status bayar") || "BELUM BAYAR",
+            note || "Tidak ada catatan.",
+            JSON.stringify([[jamMenit(now), "Pesanan diterima"]]),
+            toDateTime(now)
+        );
+        return db.prepare("SELECT * FROM orders WHERE id = ?").get(id);
+    })();
+    res.status(201).json(orderOut(created));
 });
+
+function updateOrder(req, res) {
+    const current = db.prepare("SELECT * FROM orders WHERE id = ?").get(req.params.id);
+    if (!current) throw notFound("Pesanan tidak ditemukan");
+    const b = req.body || {};
+
+    let status = current.status;
+    if (b.status !== undefined) {
+        if (!ORDER_STATUSES.includes(b.status)) throw bad("Status pesanan tidak valid");
+        if (current.status === "Dibatalkan" && b.status !== "Dibatalkan") {
+            throw bad("Pesanan yang sudah dibatalkan tidak bisa dibuka lagi");
+        }
+        status = b.status;
+    }
+    const paymentStatus = b.paymentStatus !== undefined
+        ? limitText(b.paymentStatus, 30, "Status bayar")
+        : current.payment_status;
+    const timeline = parseJson(current.timeline);
+    const label = limitText(b.timeline, 80, "Keterangan");
+    if (label) timeline.push([jamMenit(new Date()), label]);
+
+    db.prepare("UPDATE orders SET status = ?, payment_status = ?, timeline = ? WHERE id = ?")
+        .run(status, paymentStatus, JSON.stringify(timeline), current.id);
+    res.json(orderOut(db.prepare("SELECT * FROM orders WHERE id = ?").get(current.id)));
+}
+app.patch("/api/orders/:id", updateOrder);
+app.patch("/api/orders/:id/status", updateOrder);
 
 app.get("/api/order-summary", (req, res) => {
     const row = db.prepare(

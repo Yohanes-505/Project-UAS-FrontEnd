@@ -93,18 +93,26 @@ CREATE TABLE IF NOT EXISTS help_tickets (
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
--- ---------- Pesanan (bagian anggota lain; dipindah dari MySQL, belum dipakai frontend) ----------
+-- ---------- Pesanan (form landing, halaman Pesanan, Laporan, Dashboard) ----------
 CREATE TABLE IF NOT EXISTS orders (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    code        TEXT UNIQUE,
-    customer    TEXT NOT NULL,
-    phone       TEXT,
-    channel     TEXT NOT NULL DEFAULT 'Makan di Tempat'
-                CHECK (channel IN ('Makan di Tempat', 'Ambil Sendiri', 'Ojek Online', 'Katering')),
-    total       INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0),
-    status      TEXT NOT NULL DEFAULT 'Baru'
-                CHECK (status IN ('Baru', 'Diproses', 'Siap', 'Selesai', 'Dibatalkan')),
-    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    id              TEXT PRIMARY KEY,
+    customer        TEXT NOT NULL,
+    phone           TEXT NOT NULL DEFAULT '',
+    items           TEXT NOT NULL DEFAULT '[]',          -- JSON: [[nama, jumlah, "Rp28.000"], ...]
+    summary         TEXT NOT NULL DEFAULT '',
+    channel         TEXT NOT NULL DEFAULT 'Makan di Tempat'
+                    CHECK (channel IN ('Makan di Tempat', 'Ambil Sendiri', 'Ojek Online', 'Katering')),
+    channel_info    TEXT NOT NULL DEFAULT '',
+    subtotal        INTEGER NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+    discount        INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
+    total           INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0),
+    status          TEXT NOT NULL DEFAULT 'Baru'
+                    CHECK (status IN ('Baru', 'Diproses', 'Siap', 'Selesai', 'Dibatalkan')),
+    payment         TEXT NOT NULL DEFAULT 'Bayar di kasir',
+    payment_status  TEXT NOT NULL DEFAULT 'BELUM BAYAR',
+    note            TEXT NOT NULL DEFAULT '',
+    timeline        TEXT NOT NULL DEFAULT '[]',          -- JSON: [["12:48", "Pesanan diterima"], ...]
+    created_at      TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_status  ON orders (status);

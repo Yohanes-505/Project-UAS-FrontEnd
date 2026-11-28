@@ -10,6 +10,13 @@ const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
+// 0) Tabel orders
+const orderCols = db.prepare("PRAGMA table_info(orders)").all();
+if (orderCols.length && !orderCols.some((c) => c.name === "items")) {
+    db.exec("DROP TABLE orders");
+    console.log("Tabel orders lama diganti dengan versi baru.");
+}
+
 // 1) Buat tabel kalau belum ada.
 db.exec(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
 
@@ -86,6 +93,41 @@ function seed() {
     console.log("Data awal dimasukkan ke database.");
 }
 seed();
+
+// 3) Contoh pesanan
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+function seedOrders() {
+    if (db.prepare("SELECT value FROM meta WHERE key = 'seeded_orders'").get()) return;
+    const data = JSON.parse(fs.readFileSync(path.join(__dirname, "seed-data.json"), "utf8"));
+    const rupiahToInt = (s) => Number(String(s || "").replace(/\D/g, "")) || 0;
+    const toCreatedAt = (date, time) => {
+        const [d, mon, y] = String(date).split(" ");
+        const m = String(BULAN.indexOf(mon) + 1).padStart(2, "0");
+        return `${y}-${m}-${String(d).padStart(2, "0")} ${time || "00:00"}:00`;
+    };
+    const insert = db.prepare(
+        `INSERT OR IGNORE INTO orders
+         (id, customer, phone, items, summary, channel, channel_info, subtotal, discount, total,
+          status, payment, payment_status, note, timeline, created_at)
+         VALUES (@id, @customer, @phone, @items, @summary, @channel, @channel_info, @subtotal, @discount, @total,
+          @status, @payment, @payment_status, @note, @timeline, @created_at)`
+    );
+    db.transaction(() => {
+        for (const o of data.orders || []) {
+            insert.run({
+                id: o.id, customer: o.customer, phone: o.phone || "",
+                items: JSON.stringify(o.items || []), summary: o.summary || "",
+                channel: o.channel, channel_info: o.channelInfo || "",
+                subtotal: rupiahToInt(o.subtotal), discount: rupiahToInt(o.discount), total: rupiahToInt(o.total),
+                status: o.status, payment: o.payment || "", payment_status: o.paymentStatus || "",
+                note: o.note || "", timeline: JSON.stringify(o.timeline || []),
+                created_at: toCreatedAt(o.date, o.time)
+            });
+        }
+        db.prepare("INSERT INTO meta (key, value) VALUES ('seeded_orders', datetime('now'))").run();
+    })();
+}
+seedOrders();
 
 module.exports = db;
 module.exports.DB_PATH = DB_PATH;

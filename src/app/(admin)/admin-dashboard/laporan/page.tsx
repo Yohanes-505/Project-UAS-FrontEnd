@@ -12,8 +12,8 @@ import {
 } from "@/components/admin/report";
 import { FilterDropdown } from "@/components/ui/FilterDropdown";
 import { useToast } from "@/components/ui/Toast";
-import { DROPDOWN_OPTIONS, dropdownLabel, ORDER_DATA_DEFAULT } from "@/data";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { DROPDOWN_OPTIONS, dropdownLabel } from "@/data";
+import { useApiList } from "@/hooks/useApiList";
 import {
   buildReportExcel,
   downloadReportExcel,
@@ -32,15 +32,13 @@ import {
   reportTrend,
   type ReportFilters,
 } from "@/lib/reports";
-import { seedStorage, STORAGE_KEYS } from "@/lib/storage";
 import { Icon } from "@/components/ui/Icon";
 import type { Order } from "@/types";
 
 export default function LaporanPage() {
   const showToast = useToast();
-  const [stored, , ready] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT);
-  const orders = Array.isArray(stored) ? stored : ORDER_DATA_DEFAULT;
-  useEffect(() => { if (ready) seedStorage(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT); }, [ready]);
+  const { items: orders, error } = useApiList<Order>("/api/orders");
+  useEffect(() => { if (error) showToast(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const today = useMemo(() => reportToday(orders), [orders]);
   const [filters, setFilters] = useState<ReportFilters | null>(null);
