@@ -11,6 +11,7 @@ import { FilterDropdown } from "@/components/ui/FilterDropdown";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { DROPDOWN_OPTIONS, MENU_DATA_DEFAULT, ORDER_DATA_DEFAULT } from "@/data";
+import { useApiList } from "@/hooks/useApiList";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { QUICK_ACTION_NEW, QUICK_ACTION_PARAM } from "@/lib/admin-nav";
 import { rupiah, rupiahNumber } from "@/lib/format";
@@ -34,8 +35,7 @@ function PesananContent() {
 
   const [stored, , ready] = useLocalStorage<Order[]>(STORAGE_KEYS.orders, ORDER_DATA_DEFAULT);
   const orders = Array.isArray(stored) ? stored : ORDER_DATA_DEFAULT;
-  const [storedMenu] = useLocalStorage<MenuItem[]>(STORAGE_KEYS.menu, MENU_DATA_DEFAULT);
-  const menu = Array.isArray(storedMenu) ? storedMenu : MENU_DATA_DEFAULT;
+  const { items: menu } = useApiList<MenuItem>("/api/menu", MENU_DATA_DEFAULT);
   const initialStatus = params.get(ORDER_STATUS_PARAM);
   const [filters, setFilters] = useState<OrderFilters>(() => ({
     ...ORDER_FILTERS_DEFAULT,
