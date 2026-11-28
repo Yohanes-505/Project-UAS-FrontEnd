@@ -1,3 +1,5 @@
+import { clearToken, getToken } from "./storage";
+
 /** Alamat backend Express. Atur di .env.local (lihat .env.example). */
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -15,10 +17,18 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   let response: Response;
+  // Dikirim ke SEMUA endpoint, termasuk yang publik (menu, promo, dst) - tidak masalah,
+  // endpoint publik di backend memang tidak membaca header ini sama sekali. Endpoint
+  // admin (lihat backend/server.js, middleware requireAuth) yang mewajibkannya.
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
     });
@@ -34,6 +44,10 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     } catch {
       /* body bukan JSON, pakai pesan bawaan */
     }
+    // Token sudah tidak berlaku (kedaluwarsa, atau backend baru di-restart - tokennya
+    // disimpan di memori server, lihat backend/server.js) -> hapus di sini juga supaya
+    // AuthGuard langsung mengarahkan balik ke login, bukan gagal diam-diam berulang kali.
+    if (response.status === 401) clearToken();
     throw new ApiError(response.status, message);
   }
   return (await response.json()) as T;
