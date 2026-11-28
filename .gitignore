@@ -19,3 +19,6 @@ backend/generated/
 # misc
 .DS_Store
 npm-debug.log*
+# data sqlite lama (sudah pindah ke PostgreSQL, file ini tertinggal di disk)
+backend/data/*.db
+backend/data/*.db.bak
