@@ -1,7 +1,13 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CateringReceipt } from "@/components/admin/catering/CateringReceipt";
 import { EditLink, NoteBox, StatusPill } from "@/components/admin/booking";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Drawer } from "@/components/ui/Drawer";
 import { CATERING_STATUS_STYLE } from "@/data/status-styles";
+import { useSettings } from "@/hooks/useSettings";
 import { formatBookingDate } from "@/lib/booking";
 import { CATERING_NEXT, cateringPayment, cateringRupiah } from "@/lib/catering";
 import type { Catering } from "@/types";
@@ -18,14 +24,51 @@ interface CateringDetailProps {
 export function CateringDetail({ catering: c, onClose, onEdit, onAdvance, onCancel }: CateringDetailProps) {
   const { balance, percent } = cateringPayment(c);
   const next = CATERING_NEXT[c.status];
+  const [settings] = useSettings();
 
-  const footer = next ? (
-    <>
-      <Button variant="secondary" onClick={onCancel}>Batalkan</Button>
-      <Button icon="arrow-right" onClick={onAdvance}>{next.label}</Button>
-    </>
-  ) : (
-    <Button onClick={onClose}>Tutup</Button>
+  // Batalkan pakai konfirmasi 2 langkah: klik "Batalkan" cuma membuka dialog
+  // ini (langkah 1), baru klik "Ya, batalkan" di dalamnya (langkah 2) yang
+  // benar-benar memanggil onCancel. Supaya sekali klik salah tidak langsung
+  // membatalkan pesanan katering yang sudah dikonfirmasi pelanggan.
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  // Cetak struk: render CateringReceipt (biasanya disembunyikan), beri <body>
+  // class "is-printing-catering" supaya aturan @media print di globals.css
+  // menyembunyikan sidebar/drawer dan hanya menampilkan struknya, lalu panggil
+  // window.print(). Class dilepas lagi setelah dialog cetak ditutup.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    document.body.classList.add("is-printing-catering");
+    const timer = window.setTimeout(() => window.print(), 50);
+    const cleanup = () => {
+      document.body.classList.remove("is-printing-catering");
+      setPrinting(false);
+    };
+    window.addEventListener("afterprint", cleanup);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", cleanup);
+      document.body.classList.remove("is-printing-catering");
+    };
+  }, [printing]);
+
+  const footer = (
+    <div className="d-flex align-items-center justify-content-between w-100 u-gap-3">
+      <Button variant="pill-outline" icon="printer" onClick={() => setPrinting(true)}>
+        Cetak Struk
+      </Button>
+      <div className="d-flex u-gap-3">
+        {next ? (
+          <>
+            <Button variant="secondary" onClick={() => setConfirmCancel(true)}>Batalkan</Button>
+            <Button icon="arrow-right" onClick={onAdvance}>{next.label}</Button>
+          </>
+        ) : (
+          <Button onClick={onClose}>Tutup</Button>
+        )}
+      </div>
+    </div>
   );
 
   return (
@@ -85,6 +128,21 @@ export function CateringDetail({ catering: c, onClose, onEdit, onAdvance, onCanc
         <NoteBox note={c.note} />
         <EditLink onClick={onEdit}>Edit detail katering</EditLink>
       </div>
+
+      <ConfirmDialog
+        open={confirmCancel}
+        title={`Batalkan pesanan ${c.id}?`}
+        description="Status akan berubah menjadi Dibatalkan. Hubungi pelanggan dulu kalau DP sudah dibayar."
+        confirmLabel="Ya, batalkan"
+        cancelLabel="Jangan dulu"
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          onCancel();
+        }}
+      />
+
+      {printing && <CateringReceipt catering={c} settings={settings} />}
     </Drawer>
   );
 }

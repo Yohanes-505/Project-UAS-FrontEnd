@@ -43,7 +43,7 @@ export default function LaporanPage() {
     return () => window.clearInterval(timer);
   }, [reload]);
 
-  const today = useMemo(() => reportToday(orders), [orders]);
+  const today = useMemo(() => reportToday(), []);
   const [filters, setFilters] = useState<ReportFilters | null>(null);
   const f = filters ?? reportDefaultFilters(today);
   const patch = (p: Partial<ReportFilters>) => setFilters({ ...f, ...p });

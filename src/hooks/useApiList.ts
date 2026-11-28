@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_CHANGE_EVENT, apiGet, apiSend, errorMessage, notifyApiChange } from "@/lib/api";
 
 /**
- * Daftar data dari backend (pengganti useLocalStorage untuk Menu, Kategori, Promo).
+ * Daftar data dari backend untuk Menu, Kategori, Promo, Pesanan, Reservasi, Katering.
  *
  *   const { items, ready, error, create, update, patch, remove } = useApiList<MenuItem>("/api/menu");
  *

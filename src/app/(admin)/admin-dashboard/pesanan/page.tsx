@@ -139,7 +139,7 @@ function PesananContent() {
         </p>
       )}
 
-      <OrderStats orders={orders} onPickStatus={(status) => patchFilters({ status, date: "Semua Tanggal", channel: "Semua", search: "" })} />
+      <OrderStats orders={orders} onPickStatus={(status, date = "Semua Tanggal") => patchFilters({ status, date, channel: "Semua", search: "" })} />
 
       <section className="reveal d-flex w-100 flex-column u-gap-4 u-rounded-2xl u-border u-border-solid border-soft bg-white u-p-6" style={{ animationDelay: "240ms" }}>
         <BookingToolbar prefix="order" placeholder="Cari ID, pelanggan, atau menu..." search={filters.search}

@@ -25,7 +25,7 @@ export default function MenuPage() {
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  useEffect(() => { if (error) toast(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (error) toast(error); }, [error, toast]);
   const openNew = () => setEditing({
     id: "", name: "", category: "Daging", price: 0, stock: 0,
     available: true, website: true, featured: false, tone: "rendang", desc: "", image: "",
@@ -57,6 +57,10 @@ export default function MenuPage() {
   const toggle = async (id: string, field: "available" | "website") => {
     const target = menus.find((item) => item.id === id);
     if (!target) return;
+    if (field === "available" && !target.available && target.stock <= 0) {
+      toast(`Stok ${target.name} masih 0. Isi stoknya dulu lewat Edit menu.`);
+      return;
+    }
     try {
       await patch(id, { [field]: !target[field] });
       toast(`${target.name}: ${field === "website" ? "tampilan website" : "ketersediaan"} ${target[field] ? "dinonaktifkan" : "diaktifkan"}.`);

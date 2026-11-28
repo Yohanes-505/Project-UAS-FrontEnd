@@ -13,8 +13,8 @@ export const PHOTO_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 /**
- * Kecilkan foto upload (sisi terpanjang maks `maxSize` px, JPEG) supaya hemat
- * kuota localStorage (±5 MB). Hasilnya data URL.
+ * Kecilkan foto upload (sisi terpanjang maks `maxSize` px, JPEG) supaya ukurannya
+ * kecil waktu dikirim dan disimpan di database. Hasilnya data URL.
  */
 export function resizeImage(file: File, maxSize = 600, quality = 0.8): Promise<string> {
   return new Promise((resolve, reject) => {

@@ -62,6 +62,7 @@ export function SideRail({
               </span>
             </button>
           ))}
+          {agenda.length === 0 && <p className="u-px-4 u-py-3 u-text-sm ink60">Belum ada reservasi atau katering mendatang.</p>}
         </div>
       </section>
     </aside>

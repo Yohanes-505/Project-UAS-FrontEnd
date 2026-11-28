@@ -1,12 +1,11 @@
 import { rupiahNumber } from "@/lib/format";
-import { bookingToday } from "@/lib/booking";
-import { latestOrderDate, orderTimestamp } from "@/lib/orders";
+import { orderTimestamp } from "@/lib/orders";
 import type { Order } from "@/types";
 
+// "Katering" tidak di sini: katering punya alur sendiri (/api/catering), jadi
+// tidak pernah muncul sebagai kanal pesanan di /api/orders.
 export const REPORT_CHANNEL_COLORS: Record<string, string> = {
   "Makan di Tempat": "#8b1e1e",
-  "Ojek Online": "#d69223",
-  Katering: "#2f5d3a",
   "Ambil Sendiri": "#265f87",
 };
 
@@ -48,8 +47,9 @@ const isoToDate = (iso: string) => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
-export function reportToday(orders: Order[]): Date {
-  return latestOrderDate(orders) ?? isoToDate(bookingToday());
+/** Patokan "hari ini" di laporan: tanggal asli, bukan tanggal pesanan terbaru. */
+export function reportToday(): Date {
+  return new Date();
 }
 
 export function reportDefaultFilters(today: Date): ReportFilters {

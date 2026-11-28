@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CloseButton } from "@/components/ui/Button";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { NOTIFICATIONS } from "@/data/notifications";
+import { useApiList } from "@/hooks/useApiList";
+import { buildNotifications } from "@/lib/dashboard";
+import type { Catering, MenuItem, Order, Reservation } from "@/types";
 
 export function NotificationPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [allRead, setAllRead] = useState(false);
@@ -34,23 +36,7 @@ export function NotificationPanel({ open, onClose }: { open: boolean; onClose: (
         </div>
 
         <div id="notif-list" className="d-flex flex-column u-gap-2">
-          {NOTIFICATIONS.map((n) => (
-            <div
-              key={n.title}
-              className="d-flex u-cursor-pointer u-gap-3 u-rounded-xl u-border u-border-solid u-p-3 u-transition-colors u-hover-bg-cream"
-              style={{ borderColor: "rgba(59,31,20,.08)" }}
-            >
-              <span
-                className="u-mt-1 u-size-2 flex-shrink-0 rounded-pill"
-                style={{ background: allRead ? "rgba(59,31,20,.18)" : n.color }}
-              />
-              <div className="d-flex u-flex-1 flex-column u-gap-0-5">
-                <p className="u-text-sm fw-medium u-leading-5 u-text-ink">{n.title}</p>
-                <p className="u-text-xs u-leading-4 ink60">{n.detail}</p>
-                <p className="u-mt-0-5 u-text-xs u-leading-4 ink40">{n.time}</p>
-              </div>
-            </div>
-          ))}
+          <NotificationList allRead={allRead} />
         </div>
 
         <button
@@ -63,5 +49,39 @@ export function NotificationPanel({ open, onClose }: { open: boolean; onClose: (
         </button>
       </div>
     </div>
+  );
+}
+
+/** Daftar notifikasi dari data asli. Hanya dimuat saat panel dibuka. */
+function NotificationList({ allRead }: { allRead: boolean }) {
+  const { items: orders } = useApiList<Order>("/api/orders");
+  const { items: menus } = useApiList<MenuItem>("/api/menu");
+  const { items: reservations } = useApiList<Reservation>("/api/reservations");
+  const { items: catering } = useApiList<Catering>("/api/catering");
+  const items = useMemo(
+    () => buildNotifications(orders, menus, reservations, catering, new Date()),
+    [orders, menus, reservations, catering],
+  );
+  return (
+    <>
+    {items.map((n) => (
+      <div
+        key={`${n.title}-${n.detail}`}
+        className="d-flex u-cursor-pointer u-gap-3 u-rounded-xl u-border u-border-solid u-p-3 u-transition-colors u-hover-bg-cream"
+        style={{ borderColor: "rgba(59,31,20,.08)" }}
+      >
+        <span
+          className="u-mt-1 u-size-2 flex-shrink-0 rounded-pill"
+          style={{ background: allRead ? "rgba(59,31,20,.18)" : n.color }}
+        />
+        <div className="d-flex u-flex-1 flex-column u-gap-0-5">
+          <p className="u-text-sm fw-medium u-leading-5 u-text-ink">{n.title}</p>
+          <p className="u-text-xs u-leading-4 ink60">{n.detail}</p>
+          <p className="u-mt-0-5 u-text-xs u-leading-4 ink40">{n.time}</p>
+        </div>
+      </div>
+    ))}
+      {items.length === 0 && <p className="u-text-sm ink60">Belum ada notifikasi.</p>}
+    </>
   );
 }

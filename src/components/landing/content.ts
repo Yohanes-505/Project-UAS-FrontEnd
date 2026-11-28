@@ -76,9 +76,8 @@ export type CateringService = keyof typeof CATERING_RULES;
 
 export const CATERING_EVENTS = ["Acara Kantor", "Pernikahan", "Arisan & Syukuran", "Lainnya"];
 export const RESERVATION_AREAS = ["Ruang Utama", "Area Jendela", "Area Keluarga", "Private Room"];
-export const ORDER_CHANNELS = ["Makan di Tempat", "Ambil Sendiri", "Ojek Online"] as const;
+export const ORDER_CHANNELS = ["Makan di Tempat", "Ambil Sendiri"] as const;
 export const ORDER_CHANNEL_INFO: Record<(typeof ORDER_CHANNELS)[number], string> = {
   "Makan di Tempat": "Meja diatur kasir",
   "Ambil Sendiri": "Ambil di kasir",
-  "Ojek Online": "Dipesan lewat website",
 };

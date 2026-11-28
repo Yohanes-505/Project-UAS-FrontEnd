@@ -18,18 +18,6 @@ export function stempelWaktu(d = new Date()): string {
   return `${tanggalPendek(d)} · ${jamMenit(d)}`;
 }
 
-/** ID berikutnya, mis. nextId(ids, "LB") -> "#LB-2610-001". Nomor urut dihitung per bulan. */
-export function nextId(existing: string[], prefix: "LB" | "RS" | "KT", d = new Date()): string {
-  const yymm = String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1);
-  const re = new RegExp(`^#${prefix}-${yymm}-(\\d+)$`);
-  let max = 0;
-  for (const id of existing) {
-    const m = re.exec(id);
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return `#${prefix}-${yymm}-${String(max + 1).padStart(3, "0")}`;
-}
-
 /** Nomor HP Indonesia: 08xx..., 628xx..., atau +628xx... */
 export function isValidPhone(text: string): boolean {
   return /^(\+62|62|0)8\d{7,12}$/.test(text.replace(/[\s-]/g, ""));

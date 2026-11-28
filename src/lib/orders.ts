@@ -45,16 +45,8 @@ export function countLateOrders(orders: Order[], now: number): number {
   }).length;
 }
 
-export function dashboardDateLabel(orders: Order[]): string {
-  const latest = orders[0];
-  const ts = latest ? orderTimestamp(latest) : null;
-  if (!latest || !ts) return "Minggu, 28 Sep 2026";
-  const weekday = new Intl.DateTimeFormat("id-ID", { weekday: "long" }).format(ts);
-  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${latest.date}`;
-}
-
 export const ORDER_TABS: Array<"Semua" | OrderStatus> = ["Semua", "Baru", "Diproses", "Siap", "Selesai", "Dibatalkan"];
-export const ORDER_CHANNELS = ["Makan di Tempat", "Ambil Sendiri", "Ojek Online", "Katering"];
+export const ORDER_CHANNELS = ["Makan di Tempat", "Ambil Sendiri"];
 export const ORDER_PAYMENTS = ["QRIS", "Tunai", "Transfer Bank", "GoPay", "OVO"];
 export const ORDER_NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string; timeline: string }>> = {
   Baru: { status: "Diproses", label: "Proses Pesanan", timeline: "Pesanan diproses" },
@@ -74,26 +66,27 @@ export interface OrderFilters {
 export const ORDER_FILTERS_DEFAULT: OrderFilters = { search: "", status: "Semua", channel: "Semua", date: "Semua Tanggal" };
 
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-export function latestOrderDate(orders: Order[]): Date | null {
-  let best: Date | null = null;
-  for (const o of orders) {
-    const ts = orderTimestamp(o);
-    if (ts && (!best || ts > best)) best = ts;
-  }
-  return best;
-}
-
-function matchesDate(order: Order, filter: string, anchor: Date | null): boolean {
+function matchesDate(order: Order, filter: string, anchor: Date): boolean {
   const ts = orderTimestamp(order);
-  if (!ts || !anchor) return true;
+  if (!ts) return true;
   if (filter === "Hari ini") return dayStart(ts) === dayStart(anchor);
   if (filter === "7 hari") return dayStart(ts) > dayStart(anchor) - 7 * 86400000 && dayStart(ts) <= dayStart(anchor);
   if (filter === "Bulan ini") return ts.getMonth() === anchor.getMonth() && ts.getFullYear() === anchor.getFullYear();
   return true;
 }
 
+/** Jumlah pesanan berstatus tertentu pada hari ini (tanggal asli). */
+export function countStatusToday(orders: Order[], status: OrderStatus): number {
+  const today = dayStart(new Date());
+  return orders.filter((o) => {
+    if (o.status !== status) return false;
+    const ts = orderTimestamp(o);
+    return !!ts && dayStart(ts) === today;
+  }).length;
+}
+
 export function ordersBase(list: Order[], f: OrderFilters): Order[] {
-  const anchor = latestOrderDate(list);
+  const anchor = new Date(); // "Hari ini" = tanggal asli, bukan tanggal pesanan terbaru
   return list.filter(
     (o) =>
       (f.channel === "Semua" || o.channel === f.channel) &&
@@ -104,13 +97,6 @@ export function ordersBase(list: Order[], f: OrderFilters): Order[] {
 
 export function filterOrders(list: Order[], f: OrderFilters): Order[] {
   return ordersBase(list, f).filter((o) => f.status === "Semua" || o.status === f.status);
-}
-
-export function nextOrderId(list: Order[], now = new Date()): string {
-  const yymm = String(now.getFullYear()).slice(2) + String(now.getMonth() + 1).padStart(2, "0");
-  const re = new RegExp(`^#LB-${yymm}-(\\d+)$`);
-  const max = list.reduce((n, o) => Math.max(n, Number(re.exec(o.id)?.[1]) || 0), 0);
-  return `#LB-${yymm}-${String(max + 1).padStart(3, "0")}`;
 }
 
 export const orderLineTotal = (item: Order["items"][number]): number => item[1] * rupiahNumber(item[2]);

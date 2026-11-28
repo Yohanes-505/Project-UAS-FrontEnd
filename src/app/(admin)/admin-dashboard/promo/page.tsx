@@ -32,7 +32,7 @@ export default function PromoPage() {
   useEffect(() => setToday(todayISO()), []);
 
   // Kalau backend tidak bisa dihubungi, beri tahu admin (daftar promo akan kosong).
-  useEffect(() => { if (error) showToast(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (error) showToast(error); }, [error, showToast]);
 
   const openNew = () => {
     const start = today ?? todayISO();

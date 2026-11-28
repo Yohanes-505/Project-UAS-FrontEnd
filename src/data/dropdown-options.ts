@@ -2,8 +2,8 @@
 export const DROPDOWN_OPTIONS: Record<string, string[]> = {
   status: ['Semua','Selesai','Diproses','Dibatalkan'],
   waktu:  ['Hari ini','7 hari terakhir','Bulan ini','Tahun ini'],
-  tahun:  ['2026','2025','2024','2023'],
-  'order-channel': ['Semua','Makan di Tempat','Ambil Sendiri','Ojek Online','Katering'],
+  'tren-bulan': ['Bulan ini','Bulan lalu'],
+  'order-channel': ['Semua','Makan di Tempat','Ambil Sendiri'],
   'order-date': ['Hari ini','7 hari','Bulan ini','Semua Tanggal'],
   'menu-category': ['Semua','Daging','Ayam','Gulai','Telur','Pendamping'],
   'reservation-source': ['Semua','Website','WhatsApp','Telepon','Admin'],
@@ -11,7 +11,7 @@ export const DROPDOWN_OPTIONS: Record<string, string[]> = {
   'catering-service': ['Semua','Nasi Kotak','Prasmanan'],
   'catering-date': ['Hari ini','7 hari','Bulan ini','Semua Tanggal'],
   'report-period': ['7 hari terakhir','Bulan ini','Tahun ini','Rentang tanggal'],
-  'report-channel': ['Semua','Makan di Tempat','Ambil Sendiri','Ojek Online','Katering'],
+  'report-channel': ['Semua','Makan di Tempat','Ambil Sendiri'],
 };
 
 /** Teks yang tampil di tombol filter untuk nilai tertentu (mis. "Semua" -> "Semua Kanal"). */
