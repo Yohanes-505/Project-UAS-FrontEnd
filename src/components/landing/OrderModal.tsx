@@ -90,6 +90,7 @@ function OrderForm({ options, onClose }: { options: OrderOptions; onClose: () =>
         items: [...merged].map(([menuId, qty]) => ({ menuId, qty })),
       });
       notifyApiChange("/api/orders");
+      notifyApiChange("/api/menu");
       setDone({ id: order.id, name: name.trim() });
     } catch (err) {
       setError(errorMessage(err, "Pesanan gagal dikirim. Coba lagi."));

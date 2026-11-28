@@ -1,40 +1,54 @@
-import { STORAGE_KEYS } from "./storage";
+import { apiGet, apiSend } from "./api";
+import { clearToken, getToken, setToken, SESSION_EXPIRED_EVENT } from "./storage";
 
 /*
- * Gerbang akses admin versi frontend untuk demo UTS.
- * Ini BUKAN autentikasi untuk produksi: siapa pun bisa mengubah
- * localStorage lewat DevTools.
+ * Gerbang akses admin. Login sekarang diverifikasi oleh BACKEND (lihat
+ * backend/server.js, POST /api/auth/login), bukan sekadar flag localStorage
+ * yang ditaruh sendiri oleh frontend seperti sebelumnya. Backend menyimpan
+ * username/password (lewat env ADMIN_USERNAME/ADMIN_PASSWORD) dan mengeluarkan
+ * token acak; token itu disimpan di sini dan dikirim otomatis di header
+ * Authorization pada setiap panggilan API admin (lihat src/lib/api.ts).
+ *
+ * Catatan jujur untuk laporan "batasan sistem": token disimpan di MEMORI
+ * server (bukan database), jadi kalau backend-nya di-restart semua admin
+ * otomatis logout dan harus login ulang. Untuk tugas skala ini itu cukup;
+ * untuk server sungguhan biasanya token/session disimpan di database atau
+ * Redis supaya bertahan lewat restart.
  */
-export const DEMO_USERNAME = "admin";
-export const DEMO_PASSWORD = "lamakbana";
-
 export const LOGIN_PATH = "/security-check";
 export const ADMIN_PATH = "/admin-dashboard";
 
+export { SESSION_EXPIRED_EVENT };
+
+/** Cek cepat di browser saja (ada token tersimpan atau tidak). Ini tidak menjamin
+ *  tokennya masih berlaku di backend -> AuthGuard memverifikasi ulang lewat
+ *  GET /api/auth/me setiap halaman admin dibuka. */
 export function isAuthenticated(): boolean {
-  if (typeof window === "undefined") return false;
+  return !!getToken();
+}
+
+/** Login ke backend. Melempar ApiError (pesannya sudah siap ditampilkan) kalau ditolak. */
+export async function login(username: string, password: string): Promise<void> {
+  const { token } = await apiSend<{ token: string }>("POST", "/api/auth/login", { username, password });
+  setToken(token);
+}
+
+/** Tokennya masih berlaku di backend? Dipakai AuthGuard saat dashboard dibuka. */
+export async function verifySession(): Promise<boolean> {
   try {
-    return window.localStorage.getItem(STORAGE_KEYS.auth) === "true";
+    await apiGet("/api/auth/me");
+    return true;
   } catch {
     return false;
   }
 }
 
-/** Cek kredensial demo. Kalau cocok, tandai sudah login. */
-export function login(username: string, password: string): boolean {
-  if (username.trim() !== DEMO_USERNAME || password !== DEMO_PASSWORD) return false;
+export async function logout(): Promise<void> {
   try {
-    window.localStorage.setItem(STORAGE_KEYS.auth, "true");
+    await apiSend("POST", "/api/auth/logout");
   } catch {
-    return false;
+    /* token mungkin sudah tidak berlaku di backend (mis. sudah kedaluwarsa) - tetap
+       hapus tokennya di browser, logout tetap harus berhasil dari sisi pengguna. */
   }
-  return true;
-}
-
-export function logout() {
-  try {
-    window.localStorage.removeItem(STORAGE_KEYS.auth);
-  } catch {
-    /* abaikan */
-  }
+  clearToken();
 }

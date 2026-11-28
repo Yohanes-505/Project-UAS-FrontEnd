@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const crypto = require("crypto");
 const prisma = require("./db");
 const { Prisma } = require("./generated/prisma");
 
@@ -14,15 +15,111 @@ const ORDER_STATUSES = ["Baru", "Diproses", "Siap", "Selesai", "Dibatalkan"];
 // Kanal pesanan yang diterima API (kolom orders.channel).
 const CHANNEL_LABEL = {
     MakanDiTempat: "Makan di Tempat",
-    AmbilSendiri: "Ambil Sendiri",
-    OjekOnline: "Ojek Online",
-    Katering: "Katering"
+    AmbilSendiri: "Ambil Sendiri"
+    // "Katering" sengaja tidak ada di sini: katering punya alurnya sendiri lewat
+    // /api/catering (lihat src/app/(admin)/admin-dashboard/katering), jadi kalau
+    // dimasukkan sebagai kanal pesanan biasa dia selalu Rp0 di Laporan.
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-app.use(cors());
+// Item 3: cuma frontend yang terdaftar yang boleh manggil API ini dari browser.
+// Atur ALLOWED_ORIGINS di backend/.env, pisahkan pakai koma.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "http://localhost:3001,http://127.0.0.1:3001")
+    .split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean)
+    // backend sendiri selalu diizinkan: browser mengirim header Origin juga untuk
+    // permintaan non-GET yang same-origin, mis. waktu API diuji lewat halaman ini.
+    .concat([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
+
+app.use(cors({ origin: ALLOWED_ORIGINS }));
+// cors() cuma nambah header, permintaannya tetap jalan. Ini yang nolak sebelum masuk handler.
+app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && !ALLOWED_ORIGINS.includes(origin.replace(/\/$/, ""))) {
+        return res.status(403).json({ message: "Origin tidak diizinkan" });
+    }
+    next();
+});
 app.use(express.json({ limit: "10mb" })); // foto upload dikirim sebagai data URL
+
+/* ============================== Item 2: Auth admin ==============================
+ * Sebelumnya login dashboard cuma flag di localStorage browser (lihat src/lib/auth.ts)
+ * dan backend ini TIDAK pernah mengecek siapa yang memanggilnya -> siapa saja yang tahu
+ * URL API bisa langsung panggil endpoint admin lewat Postman/curl tanpa login sama sekali.
+ * Di bawah ini token sederhana: backend yang verifikasi username/password, token acak
+ * disimpan di memori server (hilang kalau server di-restart, jadi semua admin harus login
+ * ulang -> wajar untuk skala tugas ini, bukan untuk banyak server sekaligus/production),
+ * dan middleware requireAuth menolak permintaan admin yang tidak membawa token yang valid.
+ * Endpoint publik yang dipakai landing page TANPA login (lihat src/components/landing)
+ * sengaja TIDAK dipasangi requireAuth: GET /api/menu, /api/kategori, /api/promo,
+ * /api/settings, dan POST /api/orders, /api/reservations, /api/catering (pelanggan
+ * memesan/reservasi/minta katering lewat halaman depan, bukan admin yang login).
+ */
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "lamakbana";
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 jam
+// kunci buat menandatangani token
+const AUTH_SECRET = process.env.AUTH_SECRET || "lamak-bana-kunci-tanda-tangan-token";
+
+// token stateless yang isinya ditandatangani, bukan disimpan di memori server
+// supaya tetap valid di Vercel
+function base64url(input) {
+    return Buffer.from(input).toString("base64url");
+}
+function signPayload(payloadB64) {
+    return crypto.createHmac("sha256", AUTH_SECRET).update(payloadB64).digest("base64url");
+}
+function issueToken() {
+    const payloadB64 = base64url(JSON.stringify({ u: ADMIN_USERNAME, exp: Date.now() + TOKEN_TTL_MS }));
+    return `${payloadB64}.${signPayload(payloadB64)}`;
+}
+function verifyToken(token) {
+    const parts = typeof token === "string" ? token.split(".") : [];
+    if (parts.length !== 2) return null;
+    const [payloadB64, signature] = parts;
+    const expected = Buffer.from(signPayload(payloadB64));
+    const actual = Buffer.from(signature);
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+    try {
+        const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+        if (!payload.exp || payload.exp < Date.now()) return null;
+        return payload;
+    } catch {
+        return null;
+    }
+}
+
+function requireAuth(req, res, next) {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+    if (!token || !verifyToken(token)) {
+        return next(new HttpError(401, "Sesi admin sudah habis. Silakan login lagi."));
+    }
+    next();
+}
+
+app.post("/api/auth/login", (req, res) => {
+    const { username, password } = req.body || {};
+    if (String(username || "").trim() !== ADMIN_USERNAME || String(password || "") !== ADMIN_PASSWORD) {
+        throw bad("Username atau password salah");
+    }
+    res.json({ token: issueToken(), expiresIn: TOKEN_TTL_MS });
+});
+
+app.post("/api/auth/logout", requireAuth, (req, res) => {
+    // Tokennya stateless (lihat catatan di atas), jadi tidak ada yang perlu dihapus di server -
+    // logout beneran terjadi di browser (token dihapus, lihat src/lib/auth.ts). Konsekuensinya:
+    // token lama secara teknis masih sah sampai 12 jam habis kalau disimpan orang lain. Untuk
+    // tugas skala ini (satu admin, dipakai sendiri) itu wajar; produksi sungguhan biasanya
+    // mencatat token yang dicabut di database.
+    res.json({ ok: true });
+});
+
+// Dipanggil frontend saat dashboard dibuka, supaya token yang sudah kedaluwarsa/invalid
+// langsung diarahkan balik ke halaman login, bukan diam-diam gagal satu-satu per request.
+app.get("/api/auth/me", requireAuth, (req, res) => {
+    res.json({ username: ADMIN_USERNAME });
+});
 
 /* ============================== Helper ============================== */
 
@@ -147,7 +244,8 @@ async function validateMenu(b, excludeId) {
     }
     return {
         name, category, price, stock,
-        available: toBool(b.available, true),
+        // stok 0 selalu dianggap tidak tersedia
+        available: stock === 0 ? false : toBool(b.available, true),
         website: toBool(b.website, true),
         featured,
         tone: text(b.tone) || "rendang",
@@ -242,7 +340,7 @@ app.get("/api/menu", async (req, res) => {
     res.json(rows.map(menuOut));
 });
 
-app.post("/api/menu", async (req, res) => {
+app.post("/api/menu", requireAuth, async (req, res) => {
     const v = await validateMenu(req.body || {});
     const created = await createWithNextId("menuItem", "MN", { ...v, sortOrder: await nextSort("menuItem") });
     res.status(201).json(menuOut(created));
@@ -256,10 +354,10 @@ async function updateMenu(req, res) {
     const updated = await prisma.menuItem.update({ where: { id: current.id }, data: v });
     res.json(menuOut(updated));
 }
-app.put("/api/menu/:id", updateMenu);
-app.patch("/api/menu/:id", updateMenu);
+app.put("/api/menu/:id", requireAuth, updateMenu);
+app.patch("/api/menu/:id", requireAuth, updateMenu);
 
-app.delete("/api/menu/:id", async (req, res) => {
+app.delete("/api/menu/:id", requireAuth, async (req, res) => {
     const { count } = await prisma.menuItem.deleteMany({ where: { id: req.params.id } });
     if (!count) throw notFound("Menu tidak ditemukan");
     res.json({ message: "Menu berhasil dihapus" });
@@ -272,7 +370,7 @@ app.get("/api/kategori", async (req, res) => {
     res.json(rows.map(kategoriOut));
 });
 
-app.post("/api/kategori", async (req, res) => {
+app.post("/api/kategori", requireAuth, async (req, res) => {
     const v = await validateKategori(req.body || {});
     const created = await createWithNextId("kategori", "KAT", { ...v, sortOrder: await nextSort("kategori") });
     res.status(201).json(kategoriOut(created));
@@ -280,7 +378,7 @@ app.post("/api/kategori", async (req, res) => {
 
 // Harus didefinisikan sebelum "/api/kategori/:id".
 // Body: { ids: ["KAT-002", "KAT-001", ...] } = urutan baru, semua ID harus ikut.
-app.put("/api/kategori/order", async (req, res) => {
+app.put("/api/kategori/order", requireAuth, async (req, res) => {
     const ids = req.body && req.body.ids;
     const existing = (await prisma.kategori.findMany({ select: { id: true } })).map((r) => r.id);
     if (!Array.isArray(ids) || ids.length !== existing.length || !ids.every((id) => existing.includes(id))
@@ -300,10 +398,10 @@ async function updateKategori(req, res) {
     const updated = await prisma.kategori.update({ where: { id: current.id }, data: v });
     res.json(kategoriOut(updated));
 }
-app.put("/api/kategori/:id", updateKategori);
-app.patch("/api/kategori/:id", updateKategori);
+app.put("/api/kategori/:id", requireAuth, updateKategori);
+app.patch("/api/kategori/:id", requireAuth, updateKategori);
 
-app.delete("/api/kategori/:id", async (req, res) => {
+app.delete("/api/kategori/:id", requireAuth, async (req, res) => {
     const { count } = await prisma.kategori.deleteMany({ where: { id: req.params.id } });
     if (!count) throw notFound("Kategori tidak ditemukan");
     res.json({ message: "Kategori dihapus" });
@@ -316,7 +414,7 @@ app.get("/api/promo", async (req, res) => {
     res.json(rows.map(promoOut));
 });
 
-app.post("/api/promo", async (req, res) => {
+app.post("/api/promo", requireAuth, async (req, res) => {
     const v = validatePromo(req.body || {});
     const created = await createWithNextId("promo", "PR", v);
     res.status(201).json(promoOut(created));
@@ -329,10 +427,10 @@ async function updatePromo(req, res) {
     const updated = await prisma.promo.update({ where: { id: current.id }, data: v });
     res.json(promoOut(updated));
 }
-app.put("/api/promo/:id", updatePromo);
-app.patch("/api/promo/:id", updatePromo);
+app.put("/api/promo/:id", requireAuth, updatePromo);
+app.patch("/api/promo/:id", requireAuth, updatePromo);
 
-app.delete("/api/promo/:id", async (req, res) => {
+app.delete("/api/promo/:id", requireAuth, async (req, res) => {
     const { count } = await prisma.promo.deleteMany({ where: { id: req.params.id } });
     if (!count) throw notFound("Promo tidak ditemukan");
     res.json({ message: "Promo dihapus" });
@@ -353,7 +451,7 @@ app.get("/api/settings", async (req, res) => {
 });
 
 // Dipakai juga oleh tombol "Reset" (frontend mengirim nilai default).
-app.put("/api/settings", async (req, res) => {
+app.put("/api/settings", requireAuth, async (req, res) => {
     const current = settingsOut(await getSettingsRow());
     const body = { ...current, ...(req.body || {}) };
     const s = validateSettings(body);
@@ -376,12 +474,12 @@ const HELP_CATEGORIES = ["Pesanan", "Menu Makanan", "Reservasi", "Katering", "La
 const HELP_SUBJECT_MAX = 80;
 const HELP_MESSAGE_MAX = 400;
 
-app.get("/api/help", async (req, res) => {
+app.get("/api/help", requireAuth, async (req, res) => {
     const rows = await prisma.helpTicket.findMany({ orderBy: { id: "desc" } });
     res.json(rows.map(helpOut));
 });
 
-app.post("/api/help", async (req, res) => {
+app.post("/api/help", requireAuth, async (req, res) => {
     const b = req.body || {};
     const category = text(b.category);
     const subject = text(b.subject);
@@ -428,10 +526,10 @@ const rupiah = (n) => "Rp" + Number(n || 0).toLocaleString("id-ID");
 const toInt = (v, fallback = 0) => (v === undefined || v === null || v === "" ? fallback : Number(v));
 
 /** "#LB-2611-007": nomor urut per bulan, dibuat backend supaya tidak bentrok antar-browser. */
-async function nextMonthlyId(model, prefix) {
+async function nextMonthlyId(model, prefix, client = prisma) {
     const p = localParts();
     const head = `#${prefix}-${p.y.slice(2)}${p.m}-`;
-    const rows = await prisma[model].findMany({ where: { id: { startsWith: head } }, select: { id: true } });
+    const rows = await client[model].findMany({ where: { id: { startsWith: head } }, select: { id: true } });
     const max = rows.reduce((n, r) => Math.max(n, Number(r.id.slice(head.length)) || 0), 0);
     return head + String(max + 1).padStart(3, "0");
 }
@@ -483,7 +581,7 @@ function promoPercent(type, value) {
     return m ? Math.min(100, Number(m[1].replace(",", "."))) : 0;
 }
 
-app.get("/api/orders", async (req, res) => {
+app.get("/api/orders", requireAuth, async (req, res) => {
     const rows = await prisma.order.findMany({ orderBy: { createdAt: "desc" } });
     res.json(rows.map(orderOut));
 });
@@ -520,7 +618,7 @@ app.post("/api/orders", async (req, res) => {
         if (!m.available) throw bad(`${m.name} sedang tidak tersedia`);
         if (qty > MAX_ORDER_QTY) throw bad(`Maksimal ${MAX_ORDER_QTY} porsi per menu`);
         if (qty > m.stock) throw bad(`Stok ${m.name} tinggal ${m.stock}`);
-        items.push([m.name, qty, rupiah(m.price)]);
+        items.push([m.name, qty, rupiah(m.price), m.id]);
         subtotal += m.price * qty;
     }
 
@@ -535,7 +633,7 @@ app.post("/api/orders", async (req, res) => {
     const note = [limit(text(b.note), 500, "Catatan"), promo ? `Promo: ${promo.name}` : ""].filter(Boolean).join(" · ");
     const now = new Date();
 
-    const created = await createWithMonthlyId("order", "LB", {
+    const orderData = {
         customer, phone, channel,
         channelInfo: limit(text(b.channelInfo), 160, "Info kanal") || "-",
         items,
@@ -547,7 +645,34 @@ app.post("/api/orders", async (req, res) => {
         note: note || "Tidak ada catatan.",
         timeline: [[jamMenit(now), "Pesanan diterima"]],
         createdAt: now
-    });
+    };
+
+    // stok dikurangin dan pesanan dibuat dalam 1 transaksi
+    let created;
+    for (let attempt = 1; ; attempt++) {
+        try {
+            created = await prisma.$transaction(async (tx) => {
+                for (const [name, qty, , menuId] of items) {
+                    const { count } = await tx.menuItem.updateMany({
+                        where: { id: menuId, stock: { gte: qty } },
+                        data: { stock: { decrement: qty } }
+                    });
+                    if (count === 0) throw bad(`Stok ${name} tidak cukup. Muat ulang halaman.`);
+                }
+                // menu yang stoknya jadi 0 otomatis ditandai tidak tersedia
+                await tx.menuItem.updateMany({
+                    where: { id: { in: items.map((it) => it[3]).filter(Boolean) }, stock: 0 },
+                    data: { available: false }
+                });
+                const id = await nextMonthlyId("order", "LB", tx);
+                return tx.order.create({ data: { ...orderData, id } });
+            });
+            break;
+        } catch (err) {
+            if (isUniqueError(err) && attempt < 5) continue; // ID bentrok dengan pesanan lain, coba lagi
+            throw err;
+        }
+    }
     res.status(201).json(orderOut(created));
 });
 
@@ -559,22 +684,52 @@ async function updateOrder(req, res) {
     const current = await prisma.order.findUnique({ where: { id: req.params.id } });
     if (!current) throw notFound("Pesanan tidak ditemukan");
     const b = req.body || {};
+    if (b.status !== undefined && b.status === current.status) return res.json(orderOut(current));
     const data = {};
     if (b.status !== undefined) {
         if (!ORDER_STATUSES.includes(b.status)) throw bad("Status pesanan tidak valid");
+        if (current.status === "Dibatalkan") throw bad("Pesanan yang sudah dibatalkan tidak bisa dibuka lagi");
         data.status = b.status;
     }
     if (b.paymentStatus !== undefined) data.paymentStatus = limit(text(b.paymentStatus), 30, "Status bayar");
     const label = limit(text(b.timeline), 80, "Keterangan");
     if (label) data.timeline = [...(Array.isArray(current.timeline) ? current.timeline : []), [jamMenit(new Date()), label]];
-    const updated = await prisma.order.update({ where: { id: current.id }, data });
-    res.json(orderOut(updated));
-}
-app.patch("/api/orders/:id", updateOrder);
-// Rute lama, tetap ada supaya tidak memutus kode lain.
-app.patch("/api/orders/:id/status", updateOrder);
 
-app.get("/api/order-summary", async (req, res) => {
+    if (data.status !== "Dibatalkan") {
+        const updated = await prisma.order.update({ where: { id: current.id }, data });
+        return res.json(orderOut(updated));
+    }
+
+    // stok balik dalam transaksi yang sama kalo dibatalin
+    const updated = await prisma.$transaction(async (tx) => {
+        const claim = await tx.order.updateMany({
+            where: { id: current.id, status: { not: "Dibatalkan" } },
+            data
+        });
+        if (claim.count === 0) return null;
+        for (const item of Array.isArray(current.items) ? current.items : []) {
+            const [, qty, , menuId] = item;
+            if (menuId && Number.isInteger(qty) && qty > 0) {
+                const menu = await tx.menuItem.findUnique({ where: { id: menuId }, select: { stock: true } });
+                if (!menu) continue;
+                // kalau tadinya habis, nyalakan lagi karena stoknya balik
+                await tx.menuItem.update({
+                    where: { id: menuId },
+                    data: menu.stock === 0
+                        ? { stock: { increment: qty }, available: true }
+                        : { stock: { increment: qty } }
+                });
+            }
+        }
+        return tx.order.findUnique({ where: { id: current.id } });
+    });
+    res.json(orderOut(updated || await prisma.order.findUnique({ where: { id: current.id } })));
+}
+app.patch("/api/orders/:id", requireAuth, updateOrder);
+// Rute lama, tetap ada supaya tidak memutus kode lain.
+app.patch("/api/orders/:id/status", requireAuth, updateOrder);
+
+app.get("/api/order-summary", requireAuth, async (req, res) => {
     const groups = await prisma.order.groupBy({ by: ["status"], _count: { _all: true } });
     const count = (status) => groups.find((g) => g.status === status)?._count._all || 0;
     res.json({
@@ -615,7 +770,7 @@ function validateReservation(b) {
     };
 }
 
-app.get("/api/reservations", async (req, res) => {
+app.get("/api/reservations", requireAuth, async (req, res) => {
     const rows = await prisma.reservation.findMany({ orderBy: [{ date: "desc" }, { time: "desc" }] });
     res.json(rows.map(reservationOut));
 });
@@ -633,10 +788,10 @@ async function updateReservation(req, res) {
     const updated = await prisma.reservation.update({ where: { id: current.id }, data: v });
     res.json(reservationOut(updated));
 }
-app.put("/api/reservations/:id", updateReservation);
-app.patch("/api/reservations/:id", updateReservation);
+app.put("/api/reservations/:id", requireAuth, updateReservation);
+app.patch("/api/reservations/:id", requireAuth, updateReservation);
 
-app.delete("/api/reservations/:id", async (req, res) => {
+app.delete("/api/reservations/:id", requireAuth, async (req, res) => {
     const { count } = await prisma.reservation.deleteMany({ where: { id: req.params.id } });
     if (!count) throw notFound("Reservasi tidak ditemukan");
     res.json({ message: "Reservasi dihapus" });
@@ -682,7 +837,7 @@ function validateCatering(b) {
     };
 }
 
-app.get("/api/catering", async (req, res) => {
+app.get("/api/catering", requireAuth, async (req, res) => {
     const rows = await prisma.catering.findMany({ orderBy: [{ date: "desc" }, { time: "desc" }] });
     res.json(rows.map(cateringOut));
 });
@@ -700,10 +855,10 @@ async function updateCatering(req, res) {
     const updated = await prisma.catering.update({ where: { id: current.id }, data: v });
     res.json(cateringOut(updated));
 }
-app.put("/api/catering/:id", updateCatering);
-app.patch("/api/catering/:id", updateCatering);
+app.put("/api/catering/:id", requireAuth, updateCatering);
+app.patch("/api/catering/:id", requireAuth, updateCatering);
 
-app.delete("/api/catering/:id", async (req, res) => {
+app.delete("/api/catering/:id", requireAuth, async (req, res) => {
     const { count } = await prisma.catering.deleteMany({ where: { id: req.params.id } });
     if (!count) throw notFound("Pesanan katering tidak ditemukan");
     res.json({ message: "Pesanan katering dihapus" });
@@ -741,7 +896,7 @@ function resolveRange(query) {
     return { period, from: toDateString(from), to: toDateString(to) };
 }
 
-app.get("/api/reports/chart", async (req, res) => {
+app.get("/api/reports/chart", requireAuth, async (req, res) => {
     const range = resolveRange(req.query);
     if (!range) throw bad("Rentang tanggal tidak valid");
 

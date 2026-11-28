@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { errorMessage } from "@/lib/api";
 import { ADMIN_PATH, isAuthenticated, login } from "@/lib/auth";
 
 /** Kartu login admin (pengganti security-check/index.html + script.js). */
@@ -13,20 +14,27 @@ export function SecurityCheck() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Sudah login? Tidak perlu lewat security check lagi.
   useEffect(() => {
     if (isAuthenticated()) router.replace(ADMIN_PATH);
   }, [router]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (login(username, password)) {
+    setError("");
+    setSubmitting(true);
+    try {
+      // Dicek oleh backend (POST /api/auth/login), bukan di browser lagi.
+      await login(username, password);
       router.push(ADMIN_PATH);
-      return;
+    } catch (err) {
+      setError(errorMessage(err, "Username atau password tidak sesuai."));
+      passwordRef.current?.focus();
+    } finally {
+      setSubmitting(false);
     }
-    setError("Username atau password tidak sesuai.");
-    passwordRef.current?.focus();
   };
 
   return (
@@ -84,8 +92,8 @@ export function SecurityCheck() {
             {error}
           </p>
 
-          <button className="submit-button" type="submit">
-            Masuk ke Dashboard
+          <button className="submit-button" type="submit" disabled={submitting}>
+            {submitting ? "Memeriksa..." : "Masuk ke Dashboard"}
           </button>
         </form>
 
@@ -93,7 +101,7 @@ export function SecurityCheck() {
           ← Kembali ke website
         </Link>
 
-        <p className="demo-note">Akses demo UTS · Frontend authentication</p>
+        <p className="demo-note">Akses demo UTS · Login diverifikasi backend</p>
       </section>
     </main>
   );

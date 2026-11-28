@@ -44,12 +44,6 @@ export function promoImage(promo?: Pick<Promo, "name" | "image"> | null): string
   return PROMO_PHOTO_BY_NAME[String(promo.name || "").toLowerCase().trim()] ?? "";
 }
 
-/** ID promo berikutnya, mis. "PR-005". */
-export function nextPromoId(promos: Promo[]): string {
-  const max = promos.reduce((n, p) => Math.max(n, Number(p.id.replace(/\D/g, "")) || 0), 0);
-  return "PR-" + String(max + 1).padStart(3, "0");
-}
-
 /**
  * Promo yang boleh tampil ke pelanggan di landing page: dinyalakan admin (Aktif + Website)
  * DAN periodenya sedang berjalan. Aturan tanggalnya sama dengan `promoStatus` di halaman admin,

@@ -4551,7 +4551,7 @@ body.app-body {
   display: grid;
   grid-template-columns:
     120px 160px minmax(220px, 1fr)
-    130px 70px 115px 110px 70px;
+    130px 130px 115px 110px 70px;
   gap: 1rem;
   align-items: center;
 }
@@ -7064,6 +7064,23 @@ body.app-body {
   text-align: right;
   font-size: 0.72rem;
   color: rgba(59, 31, 20, 0.6);
+}
+/* Link pada nama kanal / nama status di panel laporan (menuju halaman Pesanan terfilter) */
+:where(body.app-body) .report-row-link {
+  text-decoration: none;
+  cursor: pointer;
+  width: fit-content;
+}
+:where(body.app-body) .report-row-link:hover,
+:where(body.app-body) .report-row-link:focus-visible {
+  color: var(--maroon);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:where(body.app-body) .report-row-link:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 :where(body.app-body) .report-menu-item {
   display: grid;
@@ -10022,4 +10039,75 @@ body.app-body {
 }
 :where(body.app-body) .report-kpi-note.negative {
   color: #b42318 !important;
+}
+
+
+/* ===== Struk Katering (cetak) =====
+   Komponen: src/components/admin/catering/CateringReceipt.tsx.
+   Disembunyikan di layar; dimunculkan hanya oleh @media print di bawah,
+   saat CateringDetail.tsx memberi <body> class "is-printing-catering". */
+:where(body.app-body) .catering-receipt-print {
+  display: none;
+}
+@media print {
+  body.is-printing-catering * {
+    visibility: hidden;
+  }
+  body.is-printing-catering .catering-receipt-print,
+  body.is-printing-catering .catering-receipt-print * {
+    visibility: visible;
+  }
+  body.is-printing-catering .catering-receipt-print {
+    display: block;
+    position: fixed;
+    inset: 0;
+    margin: 0 auto;
+    max-width: 340px;
+    padding: 28px 20px;
+    background: #fff;
+    font-size: 11.5pt;
+    color: #1f1208;
+  }
+}
+:where(body.app-body) .catering-receipt-head {
+  margin-bottom: 14px;
+  text-align: center;
+}
+:where(body.app-body) .catering-receipt-store {
+  margin: 0 0 2px;
+  font-size: 1.05em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+:where(body.app-body) .catering-receipt-divider {
+  margin: 10px 0;
+  border-top: 1px dashed rgba(31, 18, 8, 0.4);
+}
+:where(body.app-body) .catering-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+:where(body.app-body) .catering-receipt-row span {
+  color: rgba(31, 18, 8, 0.62);
+}
+:where(body.app-body) .catering-receipt-row strong {
+  text-align: right;
+}
+:where(body.app-body) .catering-receipt-total strong {
+  font-size: 1.1em;
+}
+:where(body.app-body) .catering-receipt-package {
+  white-space: pre-wrap;
+}
+:where(body.app-body) .catering-receipt-note {
+  margin-top: 8px;
+  font-size: 0.92em;
+}
+:where(body.app-body) .catering-receipt-foot {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 0.9em;
+  color: rgba(31, 18, 8, 0.62);
 }

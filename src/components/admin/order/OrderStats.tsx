@@ -1,8 +1,8 @@
 import { StatCard } from "@/components/ui/StatCard";
-import { countByStatus } from "@/lib/orders";
+import { countByStatus, countStatusToday } from "@/lib/orders";
 import type { Order, OrderStatus } from "@/types";
 
-export function OrderStats({ orders, onPickStatus }: { orders: Order[]; onPickStatus: (s: OrderStatus) => void }) {
+export function OrderStats({ orders, onPickStatus }: { orders: Order[]; onPickStatus: (s: OrderStatus, date?: string) => void }) {
   return (
     <div className="order-stat-grid">
       <StatCard variant="order" icon="bell-ring" label="Pesanan Baru" value={countByStatus(orders, "Baru")}
@@ -14,9 +14,9 @@ export function OrderStats({ orders, onPickStatus }: { orders: Order[]; onPickSt
       <StatCard variant="order" icon="package-check" label="Siap Disajikan" value={countByStatus(orders, "Siap")}
         caption="siap diambil" captionClassName="u-text-xs u-text-leaf"
         iconStyle={{ background: "rgba(47,93,58,.10)", color: "#2f5d3a" }} onClick={() => onPickStatus("Siap")} delay={160} />
-      <StatCard variant="order" icon="circle-check-big" label="Selesai Hari Ini" value={countByStatus(orders, "Selesai")}
+      <StatCard variant="order" icon="circle-check-big" label="Selesai Hari Ini" value={countStatusToday(orders, "Selesai")}
         caption="pesanan" iconStyle={{ background: "rgba(47,93,58,.10)", color: "#2f5d3a" }}
-        onClick={() => onPickStatus("Selesai")} delay={200} />
+        onClick={() => onPickStatus("Selesai", "Hari ini")} delay={200} />
     </div>
   );
 }

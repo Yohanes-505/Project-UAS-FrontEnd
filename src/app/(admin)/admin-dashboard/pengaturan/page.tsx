@@ -37,7 +37,7 @@ export default function PengaturanPage() {
   const [loaded, setLoaded] = useState(false);
 
   // Beri tahu admin kalau backend tidak bisa dihubungi.
-  useEffect(() => { if (error) showToast(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (error) showToast(error); }, [error, showToast]);
 
   // Isi form sekali, setelah data dari backend terbaca.
   useEffect(() => {

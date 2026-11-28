@@ -1,12 +1,11 @@
 import { rupiahNumber } from "@/lib/format";
-import { bookingToday } from "@/lib/booking";
-import { latestOrderDate, orderTimestamp } from "@/lib/orders";
+import { orderTimestamp } from "@/lib/orders";
 import type { Order } from "@/types";
 
+// "Katering" tidak di sini: katering punya alur sendiri (/api/catering), jadi
+// tidak pernah muncul sebagai kanal pesanan di /api/orders.
 export const REPORT_CHANNEL_COLORS: Record<string, string> = {
   "Makan di Tempat": "#8b1e1e",
-  "Ojek Online": "#d69223",
-  Katering: "#2f5d3a",
   "Ambil Sendiri": "#265f87",
 };
 
@@ -48,8 +47,9 @@ const isoToDate = (iso: string) => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
-export function reportToday(orders: Order[]): Date {
-  return latestOrderDate(orders) ?? isoToDate(bookingToday());
+/** Patokan "hari ini" di laporan: tanggal asli, bukan tanggal pesanan terbaru. */
+export function reportToday(): Date {
+  return new Date();
 }
 
 export function reportDefaultFilters(today: Date): ReportFilters {
@@ -100,19 +100,21 @@ export function reportOrders(orders: Order[], from: Date, to: Date, channel: str
   });
 }
 
-export interface ReportSum { orders: number; paid: number; revenue: number; aov: number; completed: number; completion: number }
+export interface ReportSum { orders: number; cancelled: number; paid: number; revenue: number; aov: number; completed: number; completion: number }
 
 export function reportSum(list: Order[]): ReportSum {
+  // pesanan dibatalkan tidak dihitung ke total pesanan
   const paid = list.filter((o) => o.status !== "Dibatalkan");
   const revenue = paid.reduce((s, o) => s + rupiahNumber(o.total), 0);
-  const completed = list.filter((o) => o.status === "Selesai").length;
+  const completed = paid.filter((o) => o.status === "Selesai").length;
   return {
-    orders: list.length,
+    orders: paid.length,
+    cancelled: list.length - paid.length,
     paid: paid.length,
     revenue,
     aov: paid.length ? Math.round(revenue / paid.length) : 0,
     completed,
-    completion: list.length ? completed / list.length : 0,
+    completion: paid.length ? completed / paid.length : 0,
   };
 }
 

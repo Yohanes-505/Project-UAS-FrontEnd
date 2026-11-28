@@ -1,14 +1,13 @@
 /**
  * Tipe data bersama Lamak Bana.
- * Bentuknya mengikuti data asli di admin-dashboard/script.js supaya
- * data lama di localStorage tetap terbaca.
+ * Bentuknya sama persis dengan JSON yang dikirim backend (lihat backend/server.js).
  */
 
 /* ---------- Pesanan ---------- */
 export type OrderStatus = "Baru" | "Diproses" | "Siap" | "Selesai" | "Dibatalkan";
 
-/** [nama menu, jumlah, harga satuan dalam teks "Rp28.000"] */
-export type OrderItem = [name: string, qty: number, price: string];
+/** [nama menu, jumlah, harga satuan dalam teks "Rp28.000", id menu (diisi backend)*/
+export type OrderItem = [name: string, qty: number, price: string, menuId?: string];
 
 /** [jam "12:48", keterangan] */
 export type OrderTimelineEntry = [time: string, label: string];

@@ -1,64 +1,41 @@
 /**
- * Key localStorage. Sekarang hanya `auth` yang benar-benar dipakai; data pesanan, reservasi,
- * katering, menu, dll. sudah di database (localStorage itu per-browser, jadi pesanan dari HP
- * pelanggan tidak akan pernah terlihat di browser admin).
+ * Key localStorage dan helper token sesi admin. Data menu, pesanan, reservasi,
+ * katering, promo, dan pengaturan semuanya di database (lihat backend/server.js);
+ * yang disimpan di localStorage browser cuma token login admin.
+ *
+ * Dulu (item 2 di daftar finishing) login cuma flag `"true"` yang ditaruh sendiri
+ * oleh frontend, backend sama sekali tidak mengecek siapa pun -> lihat
+ * src/lib/auth.ts dan backend/server.js (requireAuth) untuk alur tokennya sekarang.
  */
 export const STORAGE_KEYS = {
   auth: "lamak-bana-admin-auth",
-  orders: "lamak-bana-order-data",
-  menu: "lamak-bana-menu-data",
-  kategori: "lamak-bana-kategori-data",
-  reservations: "lamak-bana-reservation-data",
-  catering: "lamak-bana-catering-data",
-  promo: "lamak-bana-promo-data",
-  settings: "lamak-bana-settings",
 } as const;
 
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+/** Event di window: token baru saja dihapus (logout / sesi habis) -> tab ini harus balik ke login. */
+export const SESSION_EXPIRED_EVENT = "lamak-bana-session-expired";
 
-/** Nama event untuk memberi tahu komponen lain di tab yang sama. */
-export const LOCAL_STORAGE_EVENT = "lamak-bana-storage";
-
-export interface LocalStorageEventDetail {
-  key: string;
-  source?: string;
-}
-
-const isBrowser = () => typeof window !== "undefined";
-
-/** Baca JSON dari localStorage. Kalau kosong/rusak, kembalikan fallback. */
-export function readStorage<T>(key: string, fallback: T): T {
-  if (!isBrowser()) return fallback;
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw === null ? fallback : (JSON.parse(raw) as T);
+    return window.localStorage.getItem(STORAGE_KEYS.auth);
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-/** Simpan JSON ke localStorage, lalu kabari hook lain di tab yang sama. */
-export function writeStorage<T>(key: string, value: T, source?: string): boolean {
-  if (!isBrowser()) return false;
+export function setToken(token: string) {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-    window.dispatchEvent(
-      new CustomEvent<LocalStorageEventDetail>(LOCAL_STORAGE_EVENT, { detail: { key, source } }),
-    );
-    return true;
-  } catch (error) {
-    // Biasanya kuota penuh (foto upload terlalu besar).
-    console.warn(`Data "${key}" tidak dapat disimpan di localStorage.`, error);
-    return false;
+    window.localStorage.setItem(STORAGE_KEYS.auth, token);
+  } catch {
+    /* mis. private browsing yang memblokir localStorage; abaikan */
   }
 }
 
-/** Isi localStorage dengan data awal kalau key itu belum pernah ada. */
-export function seedStorage<T>(key: string, value: T) {
-  if (!isBrowser()) return;
+export function clearToken() {
   try {
-    if (window.localStorage.getItem(key) === null) writeStorage(key, value);
+    window.localStorage.removeItem(STORAGE_KEYS.auth);
   } catch {
     /* abaikan */
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }

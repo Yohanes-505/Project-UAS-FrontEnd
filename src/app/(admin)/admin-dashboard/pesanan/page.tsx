@@ -17,6 +17,8 @@ import {
   filterOrders,
   ORDER_FILTERS_DEFAULT,
   ORDER_NEXT,
+  ORDER_CHANNEL_PARAM,
+  ORDER_DATE_PARAM,
   ORDER_STATUS_PARAM,
   ORDER_TABS,
   ordersBase,
@@ -24,7 +26,7 @@ import {
 } from "@/lib/orders";
 import type { MenuItem, Order, OrderStatus } from "@/types";
 
-const PATH = "/api/orders";
+const ORDERS_PATH = "/api/orders";
 
 function PesananContent() {
   const showToast = useToast();
@@ -32,13 +34,17 @@ function PesananContent() {
   const pathname = usePathname();
   const params = useSearchParams();
 
-  // Pesanan & menu dari database, jadi pesanan dari landing page (HP pelanggan) langsung terlihat di sini.
-  const { items: orders, ready, error: loadError, reload } = useApiList<Order>(PATH);
+  // Data dari database, jadi pesanan dari landing page (HP pelanggan) langsung terlihat di sini.
+  const { items: orders, error: loadError, reload } = useApiList<Order>(ORDERS_PATH);
   const { items: menu } = useApiList<MenuItem>("/api/menu");
   const initialStatus = params.get(ORDER_STATUS_PARAM);
+  const initialChannel = params.get(ORDER_CHANNEL_PARAM) ?? "";
+  const initialDate = params.get(ORDER_DATE_PARAM) ?? "";
   const [filters, setFilters] = useState<OrderFilters>(() => ({
     ...ORDER_FILTERS_DEFAULT,
     status: ORDER_TABS.includes(initialStatus as OrderStatus) ? (initialStatus as OrderStatus) : "Semua",
+    channel: DROPDOWN_OPTIONS["order-channel"]?.includes(initialChannel) ? initialChannel : "Semua",
+    date: DROPDOWN_OPTIONS["order-date"]?.includes(initialDate) ? initialDate : ORDER_FILTERS_DEFAULT.date,
   }));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -61,9 +67,10 @@ function PesananContent() {
 
   const selected = orders.find((o) => o.id === selectedId) ?? null;
 
+  // Harga, total, ID, dan jam dihitung backend dari tabel menu & promo di database.
   const handleCreate = async (p: OrderPayload) => {
     try {
-      const order = await apiSend<Order>("POST", PATH, {
+      const saved = await apiSend<Order>("POST", ORDERS_PATH, {
         customer: p.customer,
         phone: p.phone,
         channel: p.channel,
@@ -72,22 +79,36 @@ function PesananContent() {
         note: p.note,
         items: p.lines,
       });
-      notifyApiChange(PATH);
-      showToast(`${order.id} berhasil dibuat.`);
+      notifyApiChange(ORDERS_PATH);
+      notifyApiChange("/api/menu");
+      showToast(`${saved.id} berhasil dibuat.`);
       setCreating(false);
-      setFilters((f) => ({ ...f, status: "Semua", date: "Hari ini", search: "" }));
+      setFilters((f) => ({ ...f, status: "Semua", date: "Semua Tanggal", search: "" }));
     } catch (err) {
       showToast(errorMessage(err, "Gagal membuat pesanan."));
     }
   };
 
-  const update = async (o: Order, patch: Partial<Pick<Order, "status" | "paymentStatus">>, label: string, message: string) => {
+  // Cegah klik ganda: selama request jalan (dan data belum dimuat ulang), klik berikutnya diabaikan.
+  const busy = useRef(false);
+  const update = async (
+    o: Order,
+    patch: { status: OrderStatus; paymentStatus?: string },
+    label: string,
+    message: string,
+  ) => {
+    if (busy.current) return;
+    busy.current = true;
     try {
-      await apiSend<Order>("PATCH", `${PATH}/${encodeURIComponent(o.id)}`, { ...patch, timeline: label });
-      notifyApiChange(PATH);
+      await apiSend<Order>("PATCH", `${ORDERS_PATH}/${encodeURIComponent(o.id)}`, { ...patch, timeline: label });
+      notifyApiChange(ORDERS_PATH);
+      notifyApiChange("/api/menu"); 
+      await reload();
       showToast(message);
     } catch (err) {
       showToast(errorMessage(err, "Gagal memperbarui pesanan."));
+    } finally {
+      busy.current = false;
     }
   };
 
@@ -118,7 +139,7 @@ function PesananContent() {
         </p>
       )}
 
-      <OrderStats orders={orders} onPickStatus={(status) => patchFilters({ status, date: "Hari ini", channel: "Semua", search: "" })} />
+      <OrderStats orders={orders} onPickStatus={(status, date = "Semua Tanggal") => patchFilters({ status, date, channel: "Semua", search: "" })} />
 
       <section className="reveal d-flex w-100 flex-column u-gap-4 u-rounded-2xl u-border u-border-solid border-soft bg-white u-p-6" style={{ animationDelay: "240ms" }}>
         <BookingToolbar prefix="order" placeholder="Cari ID, pelanggan, atau menu..." search={filters.search}
@@ -135,7 +156,7 @@ function PesananContent() {
         <div className="w-100 overflow-x-auto">
           <div className="order-table-full">
             <div className="order-table-head">
-              <p>ID PESANAN</p><p>PELANGGAN</p><p>PESANAN</p><p>KANAL</p><p>WAKTU</p>
+              <p>ID PESANAN</p><p>PELANGGAN</p><p>PESANAN</p><p>KANAL</p><p>TANGGAL & WAKTU</p>
               <p className="text-end">TOTAL</p><p>STATUS</p><p className="text-end">AKSI</p>
             </div>
             <div id="orders-full">
@@ -153,7 +174,7 @@ function PesananContent() {
 
         <div className="d-flex w-100 flex-wrap align-items-center justify-content-between u-gap-3">
           <p id="orders-count" className="u-text-xs u-leading-4 ink60">
-            {ready ? `Menampilkan ${visible.length} dari ${orders.length} pesanan` : "Memuat pesanan…"}
+            Menampilkan {visible.length} dari {orders.length} pesanan
           </p>
           <span className="table-footer-note">Gunakan filter untuk mempersempit data</span>
         </div>
