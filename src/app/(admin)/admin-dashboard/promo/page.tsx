@@ -10,11 +10,11 @@ import { useToast } from "@/components/ui/Toast";
 import { useApiList } from "@/hooks/useApiList";
 import { errorMessage } from "@/lib/api";
 import { cx, isoShift, todayISO } from "@/lib/format";
-import { PROMO_FILTERS, promoStatus, type PromoStatus } from "@/lib/promo";
+import { PROMO_FILTERS, PROMO_STATUS_LABEL, promoStatus, type PromoStatus } from "@/lib/promo"; // UBAH
 import type { Promo } from "@/types";
 
 const SUMMARY: Array<{ status: PromoStatus; label: string; icon: IconName; tone: string; delay: number }> = [
-  { status: "Aktif", label: "Promo Aktif", icon: "badge-percent", tone: "is-active", delay: 80 },
+  { status: "Aktif", label: "Sedang Berlangsung", icon: "badge-percent", tone: "is-active", delay: 80 }, // UBAH
   { status: "Terjadwal", label: "Terjadwal", icon: "calendar-clock", tone: "is-scheduled", delay: 110 },
   { status: "Nonaktif", label: "Tidak Aktif", icon: "eye-off", tone: "is-off", delay: 140 },
 ];
@@ -133,7 +133,7 @@ export default function PromoPage() {
                 className={cx("promo-tab", filter === status && "is-active")}
                 onClick={() => setFilter(status)}
               >
-                {status}
+                {status === "Semua" ? status : PROMO_STATUS_LABEL[status]} {/* UBAH */}
               </button>
             ))}
           </div>

@@ -542,8 +542,13 @@ body.landing-body {
 :where(body.landing-body) .card-red::before {
   background-color: var(--maroon);
 }
-:where(body.landing-body) .card-green::before {
+:where(body.landing-body) .card-green::before,
+:where(body.landing-body) .card-green-row::before {
   background-color: var(--green);
+}
+
+:where(body.landing-body) .promo-grid-2x2 .promo-col-left > .promo-card {
+  flex: 1;
 }
 
 :where(body.landing-body) .card-green {

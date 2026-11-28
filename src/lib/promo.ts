@@ -4,6 +4,11 @@ export const PROMO_TYPES = ["Diskon Persen", "Gratis Ongkir", "Harga Spesial"];
 
 export type PromoStatus = "Aktif" | "Terjadwal" | "Nonaktif";
 export const PROMO_FILTERS: Array<"Semua" | PromoStatus> = ["Semua", "Aktif", "Terjadwal", "Nonaktif"];
+export const PROMO_STATUS_LABEL: Record<PromoStatus, string> = {
+  Aktif: "Berlangsung",
+  Terjadwal: "Terjadwal",
+  Nonaktif: "Nonaktif",
+};
 
 /**
  * Status dihitung dari tanggal, bukan disimpan:

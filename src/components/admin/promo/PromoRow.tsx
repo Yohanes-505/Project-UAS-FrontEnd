@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { cx, photoUrl } from "@/lib/format";
-import { promoDate, promoImage, type PromoStatus } from "@/lib/promo";
+import { PROMO_STATUS_LABEL, promoDate, promoImage, type PromoStatus } from "@/lib/promo";
 import type { Promo } from "@/types";
 
 const STATUS_CLASS: Record<PromoStatus, string> = {
@@ -46,7 +46,7 @@ export function PromoRow({ promo, status, onEdit, onToggleWebsite }: PromoRowPro
       <div>
         <span className="promo-value-pill">{promo.value || "—"}</span>
         <div style={{ marginTop: 7 }}>
-          <span className={cx("promo-status", STATUS_CLASS[status])}>{status}</span>
+          <span className={cx("promo-status", STATUS_CLASS[status])}>{PROMO_STATUS_LABEL[status]}</span>
         </div>
       </div>
       <div className="promo-website-wrap">

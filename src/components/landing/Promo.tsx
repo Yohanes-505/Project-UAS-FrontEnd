@@ -24,6 +24,15 @@ const SLOTS: Slot[] = [
   { card: "card-green", text: "text-light", badge: "badge-white", badgeExtra: "badge-top-right", circle: "circle-large", button: "btn-cream" },
 ];
 
+// Dipakai kalau ada 4 promo: semua kartu mendatar (2 kiri, 2 kanan).
+// Hijau memakai kelas card-green-row, karena card-green didesain tinggi untuk layout 3 promo.
+const SLOTS_2X2: Slot[] = [
+  SLOTS[0], // kuning
+  SLOTS[1], // merah
+  { card: "card-green-row", text: "text-light", badge: "badge-white", badgeExtra: "", circle: "circle-small", button: "btn-cream" },
+  SLOTS[0], // kuning
+];
+
 function PromoCard({ promo, slot }: { promo: PromoType; slot: Slot }) {
   const { openOrder } = useLanding();
   const photo = photoUrl(promo.image);
@@ -51,24 +60,31 @@ export function Promo() {
   // Tanggal dibaca di browser (bukan saat render server) supaya tidak beda dengan hasil hidrasi.
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(todayISO()), []);
-  const list = today ? all.filter((p) => isPromoLive(p, today)).slice(0, 3) : [];
+  const list = today ? all.filter((p) => isPromoLive(p, today)).slice(0, 4) : [];
+  const grid2x2 = list.length === 4;
+  const slots = grid2x2 ? SLOTS_2X2 : SLOTS;
   const left = list.length > 2 ? list.slice(0, 2) : list;
-  const right = list.length > 2 ? list[2] : null;
+  const right = list.length > 2 ? list.slice(2) : [];
 
   let body: ReactNode = today ? (
     <p className="kategori-empty text-light">Belum ada promo aktif. Nantikan penawaran berikutnya.</p>
   ) : null;
   if (list.length > 0) {
     body = (
-      <div className="promo-grid" style={right ? undefined : { gridTemplateColumns: "1fr" }}>
+      <div
+  className={cx("promo-grid", grid2x2 && "promo-grid-2x2")}
+  style={right.length ? undefined : { gridTemplateColumns: "1fr" }}
+>
         <div className="promo-col-left">
           {left.map((p, i) => (
-            <PromoCard key={p.id} promo={p} slot={SLOTS[i]} />
+            <PromoCard key={p.id} promo={p} slot={slots[i]} />
           ))}
         </div>
-        {right && (
-          <div className="promo-col-right">
-            <PromoCard promo={right} slot={SLOTS[2]} />
+        {right.length > 0 && (
+          <div className={grid2x2 ? "promo-col-left" : "promo-col-right"}>
+            {right.map((p, i) => (
+              <PromoCard key={p.id} promo={p} slot={slots[i + 2]} />
+            ))}
           </div>
         )}
       </div>
