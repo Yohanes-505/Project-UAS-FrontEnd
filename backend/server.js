@@ -58,26 +58,43 @@ app.use(express.json({ limit: "10mb" })); // foto upload dikirim sebagai data UR
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "lamakbana";
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 jam
+// kunci buat menandatangani token
+const AUTH_SECRET = process.env.AUTH_SECRET || "lamak-bana-kunci-tanda-tangan-token";
 
-const activeTokens = new Map(); // token -> kedaluwarsa (ms epoch)
-
+// token stateless yang isinya ditandatangani, bukan disimpan di memori server
+// supaya tetap valid di Vercel
+function base64url(input) {
+    return Buffer.from(input).toString("base64url");
+}
+function signPayload(payloadB64) {
+    return crypto.createHmac("sha256", AUTH_SECRET).update(payloadB64).digest("base64url");
+}
 function issueToken() {
-    const token = crypto.randomBytes(32).toString("hex");
-    activeTokens.set(token, Date.now() + TOKEN_TTL_MS);
-    return token;
+    const payloadB64 = base64url(JSON.stringify({ u: ADMIN_USERNAME, exp: Date.now() + TOKEN_TTL_MS }));
+    return `${payloadB64}.${signPayload(payloadB64)}`;
+}
+function verifyToken(token) {
+    const parts = typeof token === "string" ? token.split(".") : [];
+    if (parts.length !== 2) return null;
+    const [payloadB64, signature] = parts;
+    const expected = Buffer.from(signPayload(payloadB64));
+    const actual = Buffer.from(signature);
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+    try {
+        const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+        if (!payload.exp || payload.exp < Date.now()) return null;
+        return payload;
+    } catch {
+        return null;
+    }
 }
 
 function requireAuth(req, res, next) {
     const header = req.headers.authorization || "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-    const expiresAt = token ? activeTokens.get(token) : null;
-    if (!expiresAt || expiresAt < Date.now()) {
-        if (token) activeTokens.delete(token);
+    if (!token || !verifyToken(token)) {
         return next(new HttpError(401, "Sesi admin sudah habis. Silakan login lagi."));
     }
-    // Perpanjang otomatis selama tokennya masih dipakai, supaya admin yang sedang
-    // bekerja tidak tiba-tiba ke-logout di tengah jalan.
-    activeTokens.set(token, Date.now() + TOKEN_TTL_MS);
     next();
 }
 
@@ -90,7 +107,11 @@ app.post("/api/auth/login", (req, res) => {
 });
 
 app.post("/api/auth/logout", requireAuth, (req, res) => {
-    activeTokens.delete((req.headers.authorization || "").slice(7));
+    // Tokennya stateless (lihat catatan di atas), jadi tidak ada yang perlu dihapus di server -
+    // logout beneran terjadi di browser (token dihapus, lihat src/lib/auth.ts). Konsekuensinya:
+    // token lama secara teknis masih sah sampai 12 jam habis kalau disimpan orang lain. Untuk
+    // tugas skala ini (satu admin, dipakai sendiri) itu wajar; produksi sungguhan biasanya
+    // mencatat token yang dicabut di database.
     res.json({ ok: true });
 });
 
